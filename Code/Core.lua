@@ -54,7 +54,7 @@ local current
 
 function ns.GetSpec()
 	if not current then
-		local chosen = SoulboundCharDB and SoulboundCharDB.spec
+		local chosen = PaperDollGearCharDB and PaperDollGearCharDB.spec
 		for _, spec in ipairs(ns.ClassSpecs) do
 			if spec.name == chosen then
 				current = spec
@@ -67,8 +67,8 @@ end
 
 -- Picking the spec the talents point at goes back to following the talents.
 function ns.SetSpec(spec)
-	SoulboundCharDB = SoulboundCharDB or {}
-	SoulboundCharDB.spec = spec ~= TalentSpec() and spec.name or nil
+	PaperDollGearCharDB = PaperDollGearCharDB or {}
+	PaperDollGearCharDB.spec = spec ~= TalentSpec() and spec.name or nil
 	current = nil
 	ns.Refresh()
 end

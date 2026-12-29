@@ -1,4 +1,4 @@
-# Soulbound
+# Paper Doll
 
 Your best gear, where to get it, and whether what just dropped is an upgrade. For World of Warcraft: Forever.
 

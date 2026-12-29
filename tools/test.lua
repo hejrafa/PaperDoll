@@ -1,4 +1,4 @@
--- Runs the addon against a stand-in for the client:  lua tools/test.lua   (from the Soulbound folder)
+-- Runs the addon against a stand-in for the client:  lua tools/test.lua   (from the PaperDoll folder)
 local CLASS_IDS = { WARRIOR = 1, PALADIN = 2, HUNTER = 3, ROGUE = 4, PRIEST = 5, SHAMAN = 7, MAGE = 8, WARLOCK = 9, DRUID = 11 }
 local failures, checks = 0, 0
 local function check(what, got, want)
@@ -94,11 +94,11 @@ local function Load(class, side, points, level)
 	cf.ShowSubFrame = function(_, name) for _, n in ipairs(env.CHARACTERFRAME_SUBFRAMES) do env[n]:SetShown(n == name) end end
 	cf.UpdateTabLayout, cf.RefreshDisplay, cf.RefreshRightPane, cf.UpdateTitle, cf.UpdatePortrait = function() end, function() cf.ModeTabs.Tabs[1].checked = true end, function() end, function() end, function() end
 	for _, file in ipairs({ "Data/Specs", "Data/Sets", "Data/Sources", "Data/Items", "Data/Enchants", "Code/Core", "Code/Score", "Code/Tooltip", "Code/Panel" }) do
-		assert(loadfile(file .. ".lua", "t", env))("Soulbound", ns)
+		assert(loadfile(file .. ".lua", "t", env))("PaperDoll", ns)
 	end
 	local panel = Frame()
-	for k, v in pairs(env.SoulboundFrameMixin) do panel[k] = v end
-	for k, v in pairs(env.SoulboundDetailMixin) do panel.Detail[k] = v end
+	for k, v in pairs(env.PaperDollGearFrameMixin) do panel[k] = v end
+	for k, v in pairs(env.PaperDollGearDetailMixin) do panel.Detail[k] = v end
 	panel.selected = false
 	panel.Detail:OnLoad(); panel:OnLoad()
 	return ns, gear, bags, env, panel
@@ -141,14 +141,14 @@ print("tooltip:"); for _, l in ipairs(env.GameTooltip.lines) do print("   " .. l
 
 -- The tab
 env.PaperDollFrame:Show()
-env.SoulboundCharacterTab.click(nil, "LeftButton", true)
+env.PaperDollGearCharacterTab.click(nil, "LeftButton", true)
 panel:Update()
 check("panel open", panel:IsShown(), true); check("character pane away", env.PaperDollFrame:IsShown(), false)
-check("own tab lit", env.SoulboundCharacterTab.checked, true); check("title", env.CharacterFrame.title, "Soulbound")
+check("own tab lit", env.PaperDollGearCharacterTab.checked, true); check("title", env.CharacterFrame.title, "Paper Doll")
 env.CharacterFrame:RefreshDisplay(); check("Blizzard's tab stays dark", env.CharacterFrame.ModeTabs.Tabs[1].checked, false)
 print("list:"); for _, r in ipairs(panel.ScrollBox.data) do if r.kind ~= "item" then print("   ", r.kind, r.name, r.owned and r.owned .. "/" .. r.total or "") end end
 env.CharacterFrame:ShowSubFrame("SkillsFrame"); env.CharacterFrame:RefreshDisplay()
-check("panel gives way", panel:IsShown(), false); check("own tab dark", env.SoulboundCharacterTab.checked, false)
+check("panel gives way", panel:IsShown(), false); check("own tab dark", env.PaperDollGearCharacterTab.checked, false)
 
 -- Enchants: the right one on a piece counts, another or none does not.
 do
@@ -160,7 +160,7 @@ do
 		if r.key == "enchants" then check("enchants done", r.owned, 1); check("enchants in all", r.total, 10) end
 		if r.enchant then
 			found[r.slot] = r
-			local row = Frame(); for k, v in pairs(env.SoulboundItemMixin) do row[k] = v end
+			local row = Frame(); for k, v in pairs(env.PaperDollGearItemMixin) do row[k] = v end
 			row.Highlight = { Frame(), Frame(), Frame() }
 			row:Init(r); print("   ", row.Name.text, "|", row.Source.text, "|", r.owned)
 			panel:Select(r)
@@ -212,9 +212,9 @@ do
 end
 
 -- Picking a spec, then going back to the talents' one.
-ns.SetSpec(ns.ClassSpecs[1]); check("picked", ns.GetSpec().name, "Assassination"); check("saved", env.SoulboundCharDB.spec, "Assassination")
+ns.SetSpec(ns.ClassSpecs[1]); check("picked", ns.GetSpec().name, "Assassination"); check("saved", env.PaperDollGearCharDB.spec, "Assassination")
 check("no swords for mutilate", ns.Judge(278218, ns.GetSpec()), "down")
-ns.SetSpec(ns.ClassSpecs[2]); check("back to talents", env.SoulboundCharDB.spec, nil)
+ns.SetSpec(ns.ClassSpecs[2]); check("back to talents", env.PaperDollGearCharDB.spec, nil)
 
 -- Every spec on both sides: the panel draws, every listed item can be worn and has a source.
 for class in pairs(CLASS_IDS) do

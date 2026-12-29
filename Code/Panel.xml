@@ -2,7 +2,7 @@
 ..\..\Blizzard_SharedXML\UI.xsd">
 	<Script file="Panel.lua"/>
 
-	<Frame name="SoulboundSectionTemplate" mixin="SoulboundSectionMixin" virtual="true">
+	<Frame name="PaperDollGearSectionTemplate" mixin="PaperDollGearSectionMixin" virtual="true">
 		<Size y="44"/>
 		<Layers>
 			<Layer level="BACKGROUND">
@@ -22,7 +22,7 @@
 		</Layers>
 	</Frame>
 
-	<Button name="SoulboundSetTemplate" mixin="SoulboundSetMixin" virtual="true">
+	<Button name="PaperDollGearSetTemplate" mixin="PaperDollGearSetMixin" virtual="true">
 		<Size y="28"/>
 		<Layers>
 			<Layer level="BACKGROUND">
@@ -58,7 +58,7 @@
 		</Scripts>
 	</Button>
 
-	<Button name="SoulboundItemTemplate" mixin="SoulboundItemMixin" virtual="true">
+	<Button name="PaperDollGearItemTemplate" mixin="PaperDollGearItemMixin" virtual="true">
 		<Size y="44"/>
 		<Layers>
 			<!-- The highlight of Blizzard's ReputationEntryTemplate, under everything else. -->
@@ -128,7 +128,7 @@
 	</Button>
 
 	<!-- Laid out as Blizzard's own Reputation and Skills tabs. -->
-	<Frame name="SoulboundFrame" parent="CharacterFrame" setAllPoints="true" enableMouse="true" useParentLevel="true" hidden="true" mixin="SoulboundFrameMixin">
+	<Frame name="PaperDollGearFrame" parent="CharacterFrame" setAllPoints="true" enableMouse="true" useParentLevel="true" hidden="true" mixin="PaperDollGearFrameMixin">
 		<Frames>
 			<!-- Above the left pane, whose background would hide the dropdown's. -->
 			<DropdownButton parentKey="SpecDropdown" inherits="WowStyle1DropdownTemplate" frameStrata="HIGH">
@@ -183,7 +183,7 @@
 				</Anchors>
 			</EventFrame>
 
-			<Frame parentKey="Detail" frameStrata="HIGH" mixin="SoulboundDetailMixin">
+			<Frame parentKey="Detail" frameStrata="HIGH" mixin="PaperDollGearDetailMixin">
 				<Anchors>
 					<Anchor point="TOPLEFT" relativeTo="CharacterFrameRightPaneHost" x="16" y="-14"/>
 					<Anchor point="BOTTOMRIGHT" relativeTo="CharacterFrameRightPaneHost" x="-12" y="14"/>
@@ -218,7 +218,7 @@
 					</Layer>
 				</Layers>
 				<Frames>
-					<Button parentKey="ItemButton" mixin="SoulboundDetailButtonMixin">
+					<Button parentKey="ItemButton" mixin="PaperDollGearDetailButtonMixin">
 						<Size x="40" y="40"/>
 						<Anchors>
 							<Anchor point="TOP" y="-10"/>

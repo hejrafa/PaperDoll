@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Soulbound/Data/*.lua from a checkout of github.com/wowsims/forever and wowhead_lists.json.
+"""Builds PaperDoll/Data/*.lua from a checkout of github.com/wowsims/forever and wowhead_lists.json.
 
     python3 tools/generate.py /path/to/wowsims-forever
 """

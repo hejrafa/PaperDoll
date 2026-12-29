@@ -1,6 +1,6 @@
 local _, ns = ...
 
-local TITLE = "Soulbound"
+local TITLE = "Paper Doll"
 local TAB_ICON = "Interface/ICONS/Achievement_Boss_Onyxia"
 local MAX_SOURCES = 4
 -- Sets this far below the player's level are behind them.
@@ -209,15 +209,15 @@ local function OwnSide(items)
 	return own
 end
 
-SoulboundSectionMixin = {}
+PaperDollGearSectionMixin = {}
 
-function SoulboundSectionMixin:Init(data)
+function PaperDollGearSectionMixin:Init(data)
 	self.Name:SetText(data.name)
 end
 
-SoulboundSetMixin = {}
+PaperDollGearSetMixin = {}
 
-function SoulboundSetMixin:Init(data)
+function PaperDollGearSetMixin:Init(data)
 	self.data = data
 	self.Name:SetText(data.name)
 	if data.owned == data.total then
@@ -228,15 +228,15 @@ function SoulboundSetMixin:Init(data)
 	self.StateIcon:SetAtlas(data.expanded and "common-button-list-minus" or "common-button-list-plus", TextureKitConstants.UseAtlasSize)
 end
 
-function SoulboundSetMixin:OnClick()
+function PaperDollGearSetMixin:OnClick()
 	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 	ns.Panel.expanded[self.data.key] = not self.data.expanded
 	ns.Panel:Update()
 end
 
-SoulboundItemMixin = {}
+PaperDollGearItemMixin = {}
 
-function SoulboundItemMixin:RefreshHighlight()
+function PaperDollGearItemMixin:RefreshHighlight()
 	local isSelected = ns.Panel.selected.key == self.data.key
 	local alpha = isSelected and 0.2 or self:IsMouseOver() and 0.1 or 0
 	for _, region in ipairs(self.Highlight) do
@@ -244,7 +244,7 @@ function SoulboundItemMixin:RefreshHighlight()
 	end
 end
 
-function SoulboundItemMixin:Init(data)
+function PaperDollGearItemMixin:Init(data)
 	self.data = data
 	-- An enchant's row shows the piece it goes on.
 	self.Icon:SetTexture(data.enchant and GetInventoryItemTexture("player", data.slot) or EntryIcon(data))
@@ -254,7 +254,7 @@ function SoulboundItemMixin:Init(data)
 	self:RefreshHighlight()
 end
 
-function SoulboundItemMixin:OnClick()
+function PaperDollGearItemMixin:OnClick()
 	if OnEntryClick(self.data) then
 		return
 	end
@@ -262,23 +262,23 @@ function SoulboundItemMixin:OnClick()
 	ns.Panel:Select(self.data)
 end
 
-function SoulboundItemMixin:OnEnter()
+function PaperDollGearItemMixin:OnEnter()
 	self:RefreshHighlight()
 	ShowEntryTooltip(self, self.data)
 end
 
-function SoulboundItemMixin:OnLeave()
+function PaperDollGearItemMixin:OnLeave()
 	self:RefreshHighlight()
 	GameTooltip:Hide()
 end
 
-SoulboundDetailButtonMixin = {}
+PaperDollGearDetailButtonMixin = {}
 
-function SoulboundDetailButtonMixin:OnClick()
+function PaperDollGearDetailButtonMixin:OnClick()
 	OnEntryClick(ns.Panel.selected)
 end
 
-function SoulboundDetailButtonMixin:OnEnter()
+function PaperDollGearDetailButtonMixin:OnEnter()
 	ShowEntryTooltip(self, ns.Panel.selected)
 end
 
@@ -331,9 +331,9 @@ local function CreateFace(row)
 	return face
 end
 
-SoulboundDetailMixin = {}
+PaperDollGearDetailMixin = {}
 
-function SoulboundDetailMixin:OnLoad()
+function PaperDollGearDetailMixin:OnLoad()
 	self.rows = {}
 	for i = 1, MAX_SOURCES do
 		local row = CreateFrame("Frame", nil, self.Sources, "CharacterFrameSidePaneIconRowTemplate")
@@ -355,7 +355,7 @@ local function EntryStatus(entry)
 	return done and CreateAtlasMarkup("common-icon-checkmark", 14, 14) .. " " .. GREEN_FONT_COLOR:WrapTextInColorCode(done)
 end
 
-function SoulboundDetailMixin:SetEntry(entry)
+function PaperDollGearDetailMixin:SetEntry(entry)
 	SetEntryName(self.Name, entry)
 	self.ItemButton.Icon:SetTexture(EntryIcon(entry))
 	if entry.enchant then
@@ -382,13 +382,13 @@ function SoulboundDetailMixin:SetEntry(entry)
 	self.Sources:Layout()
 end
 
-SoulboundFrameMixin = {}
+PaperDollGearFrameMixin = {}
 
-function SoulboundFrameMixin:OnLoad()
+function PaperDollGearFrameMixin:OnLoad()
 	ns.Panel = self
 	self.expanded = { raid = true }
 
-	local templates = { section = "SoulboundSectionTemplate", set = "SoulboundSetTemplate", item = "SoulboundItemTemplate" }
+	local templates = { section = "PaperDollGearSectionTemplate", set = "PaperDollGearSetTemplate", item = "PaperDollGearItemTemplate" }
 	local function Initializer(frame, data)
 		frame:Init(data)
 	end
@@ -415,7 +415,7 @@ function SoulboundFrameMixin:OnLoad()
 end
 
 -- Item names arrive one by one the first time: draw once for the lot.
-function SoulboundFrameMixin:QueueUpdate()
+function PaperDollGearFrameMixin:QueueUpdate()
 	if self:IsShown() and not self.queued then
 		self.queued = true
 		C_Timer.After(0.2, function()
@@ -425,7 +425,7 @@ function SoulboundFrameMixin:QueueUpdate()
 	end
 end
 
-function SoulboundFrameMixin:Update()
+function PaperDollGearFrameMixin:Update()
 	local spec = ns.GetSpec()
 	if not spec then
 		return
@@ -479,7 +479,7 @@ function SoulboundFrameMixin:Update()
 	self.Detail:SetEntry(self.selected)
 end
 
-function SoulboundFrameMixin:Select(entry)
+function PaperDollGearFrameMixin:Select(entry)
 	self.selected = entry
 	self.ScrollBox:ForEachFrame(function(frame, data)
 		if data.kind == "item" then
@@ -491,8 +491,8 @@ end
 
 -- The tab stands outside Blizzard's own lists (CHARACTERFRAME_SUBFRAMES, ModeTabs.Tabs), which would taint the
 -- character frame. It follows them through hooks instead.
-function SoulboundFrameMixin:SetupTab()
-	local tab = CreateFrame("Frame", "SoulboundCharacterTab", CharacterFrame.ModeTabs, "LargeSideTabButtonTemplate")
+function PaperDollGearFrameMixin:SetupTab()
+	local tab = CreateFrame("Frame", "PaperDollGearCharacterTab", CharacterFrame.ModeTabs, "LargeSideTabButtonTemplate")
 	tab.tooltipText = TITLE
 	tab.Icon:SetTexture(TAB_ICON)
 	tab:SetFillToInterior(true)
@@ -513,7 +513,7 @@ function SoulboundFrameMixin:SetupTab()
 	self:PlaceTab()
 end
 
-function SoulboundFrameMixin:PlaceTab()
+function PaperDollGearFrameMixin:PlaceTab()
 	local last
 	for _, tab in ipairs(CharacterFrame.ModeTabs.Tabs) do
 		last = tab:IsShown() and tab or last
@@ -522,7 +522,7 @@ function SoulboundFrameMixin:PlaceTab()
 	self.Tab:SetPoint("TOPLEFT", last or CharacterFrame.ModeTabs, last and "BOTTOMLEFT" or "TOPLEFT", 0, last and -2 or 0)
 end
 
-function SoulboundFrameMixin:Open()
+function PaperDollGearFrameMixin:Open()
 	if self:IsShown() then
 		return
 	end
@@ -538,7 +538,7 @@ function SoulboundFrameMixin:Open()
 	self:DecoratePortrait()
 end
 
-function SoulboundFrameMixin:Decorate()
+function PaperDollGearFrameMixin:Decorate()
 	local open = self:IsShown()
 	self.Tab:SetChecked(open)
 	if open then
@@ -550,14 +550,14 @@ function SoulboundFrameMixin:Decorate()
 	end
 end
 
-function SoulboundFrameMixin:DecorateTitle()
+function PaperDollGearFrameMixin:DecorateTitle()
 	if self:IsShown() then
 		CharacterFrame:SetTitleColor(NORMAL_FONT_COLOR)
 		CharacterFrame:SetTitle(TITLE)
 	end
 end
 
-function SoulboundFrameMixin:DecoratePortrait()
+function PaperDollGearFrameMixin:DecoratePortrait()
 	if self:IsShown() then
 		SetPortraitTexture(CharacterFrame:GetPortrait(), "player")
 	end

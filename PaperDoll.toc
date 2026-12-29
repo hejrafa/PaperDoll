@@ -1,11 +1,11 @@
 ## Interface: 16001
-## Title: Soulbound
+## Title: Paper Doll
 ## Notes: Your best in slot gear, where to get it, and whether an item is an upgrade.
 ## Author: Rafael Polutta
 ## Version: 0.1.0
 ## IconTexture: Interface\Icons\Achievement_Boss_Onyxia
 ## LoadSavedVariablesFirst: 1
-## SavedVariablesPerCharacter: SoulboundCharDB
+## SavedVariablesPerCharacter: PaperDollGearCharDB
 ## X-Data: wowsims (MIT) and Wowhead's WoW: Forever guides
 
 Data\Specs.lua
