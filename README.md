@@ -9,7 +9,7 @@ Your best gear, where to get it, and whether what just dropped is an upgrade. Fo
 
 ## PvP lists
 
-Nobody simulates PvP, so the PvP lists are this addon's own picks by stats, not a simulation. They start from each spec's PvE weights, then count stamina as much as the main stat, hit, expertise and defense half, and the bonuses items have in forests, which all battlegrounds are, and against humanoids, which all players are. One trinket is always the Greater Insignia. Set bonuses and special effects are not counted. The rules are in `pvp_weights` in `tools/generate.py`.
+Nobody simulates PvP, so the PvP lists are this addon's own picks by stats, not a simulation. They start from each spec's PvE weights, then count stamina as much as the main stat, hit, expertise and defense half, and the bonuses items have in forests, which all battlegrounds are, and against humanoids, which all players are. One trinket is always the Greater Insignia. The lists leave out set bonuses and special effects. The upgrade check does count set bonuses, where they are plain stats. The rules are in `pvp_weights` in `tools/generate.py`.
 
 ## Development
 

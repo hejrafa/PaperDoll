@@ -320,8 +320,7 @@ for x, who, where, npc in ((274444, "Brave Stonehide", "Orgrimmar", 12793), (274
 
 # Sources wowsims has none for, from the items' Wowhead pages.
 EXTRA_SOURCES = {
-    266153: [("quest", "Healer legendary questline", "Raids", 0, 0)],
-    276786: [("quest", "The Darkened Glaive", "The Barrow Deeps", 0, 0)],
+    18706: [("drop", "Arena Treasure Chest", "Stranglethorn Vale", 0, 0)],
 }
 
 # A source as a Lua table, without the empty fields at its end.
@@ -500,16 +499,19 @@ for i in sorted(db["items"], key=lambda i: i["id"]):
 
 write("Specs.lua", "-- Alliance item = its Horde counterpart\nns.Twins = {" + "".join(f" [{a}] = {h}," for a, h in sorted(twins.items())) + " }\n\n" + "ns.Specs = {\n" + "".join(specs) + "}\n\n-- Stats an item only gives in some places, on top of its own.\nns.Places = {\n" + "".join(places) + "}\n\n-- The same against some creatures.\nns.Creatures = {\n" + "".join(versus_rows) + "}\n")
 
+WEAPON = 13
 sets = collections.defaultdict(list)
 for i in db["items"]:
     if i.get("setId") and i["phase"] == 1 and i["quality"] >= 3: sets[i["setId"]].append(i)
 rows = []
 for sid, pieces in sorted(sets.items()):
-    if len({p.get("type") for p in pieces}) < 2: continue
+    # Two weapons to wield together are a set too.
+    weapons = len(pieces) > 1 and all(p.get("type") == WEAPON for p in pieces)
+    if len({p.get("type") for p in pieces}) < 2 and not weapons: continue
     allow = {c for p in pieces for c in p.get("classAllowlist", [])}
     armor = max((p.get("armorType", 0) for p in pieces if p.get("type") != 4), default=0)
-    if not armor: continue
-    classes = [c for c in CLASS_ID if (CLASS_ID[c] in allow if allow else ARMOR[c] == armor)]
+    if not armor and not weapons: continue
+    classes = [c for c in CLASS_ID if (CLASS_ID[c] in allow if allow else weapons or ARMOR[c] == armor)]
     if sid in SET_CLASS: classes = [SET_CLASS[sid]]
     if not classes: continue
     # Sold or handed out to one side only, or marked for one side.
@@ -525,14 +527,22 @@ for sid, pieces in sorted(sets.items()):
     # A rare PvP set stands right below the epic one it turns into.
     epic = {e for e, r in PVP_PAIRS.items() if r in {p["id"] for p in pieces}}
     shown = items[min(epic)]["setId"] if epic else sid
+    kind = "weapons = true, " if weapons else ""
     tier = f"pvp = {pieces[0]['quality']}, " if pieces[0]["name"].startswith("Premier ") else ""
     top = max(items[e]["scalingOptions"]["0"]["ilvl"] for e in epic) if epic else ilvl
-    rows.append(((-top, shown, bool(epic)), f'\t{{ id = {sid}, name = {q(n)}, level = {level}, ilvl = {ilvl}, side = {side}, {tier}classes = {{ {", ".join(c + " = true" for c in classes)} }},\n\t\titems = {{ {", ".join(str(p["id"]) for p in pieces)} }} }},\n'))
+    rows.append(((-top, shown, bool(epic)), f'\t{{ id = {sid}, name = {q(n)}, level = {level}, ilvl = {ilvl}, side = {side}, {kind}{tier}classes = {{ {", ".join(c + " = true" for c in classes)} }},\n\t\titems = {{ {", ".join(str(p["id"]) for p in pieces)} }} }},\n'))
 rows.sort(key=lambda r: r[0])
 write("Sets.lua", "ns.Sets = {\n" + "".join(r for _, r in rows) + "}\n\n-- Rare PvP piece = the epic one it turns into\nns.PvPUpgrades = {" + "".join(f" [{r}] = {e}," for e, r in sorted(PVP_PAIRS.items())) + " }\n")
 
 body, missing = [], []
-for x in sorted(listed):
+# What a quest asks for has a page of its own, where it is gear.
+listed |= {r[4] for rows in QUESTS.values() for r in rows if r[0] == "item" and r[4] in items}
+# The runners-up: good gear on no list, to choose from under an item's other options. Only what says properly where it is from.
+RUNNER_UP_ILVL = 58
+runners_up = {i["id"] for i in db["items"] if i["phase"] == 1 and i["quality"] >= 3 and i.get("type") and i["id"] not in listed
+              and i["scalingOptions"]["0"]["ilvl"] >= RUNNER_UP_ILVL and any(k != "pvp" for s in i.get("sources", []) for k in s)}
+for x in sorted(listed | runners_up):
+    known = len(problems)
     src = PVP_SOURCES.get(x) or sources(items[x])
     if items[x]["name"].startswith("Premier ") and x not in PVP_SOURCES: problems.append(f"{items[x]['name']} has no PvP vendor")
     src = [(*r, "", 0, 0, 0)[:6] if len(r) == 2 else (*r, 0, 0, 0)[:6] for r in refine(items[x], src or EXTRA_SOURCES.get(x, []))]
@@ -542,6 +552,10 @@ for x in sorted(listed):
     if any(r[0] == "rep" for r in src) and not (any(r[0] == "vendor" for r in src) and any(r[0] == "money" for r in src)): problems.append(f"{items[x]['name']} lacks a vendor or price for its reputation")
     if any(r[0] == "vendor" and r[4] in QUARTERMASTERS for r in src) and not any(r[0] == "rep" for r in src): problems.append(f"{items[x]['name']} lacks the standing its vendor asks for")
     if any(r[0] == "vendor" for r in src) and len(src) == sum(r[0] == "vendor" for r in src): problems.append(f"{items[x]['name']} has a vendor but no price")
+    if x in runners_up and (len(problems) > known or not src):
+        del problems[known:]
+        runners_up.discard(x)
+        continue
     if not src: missing.append((x, items[x]["name"]))
     body.append(f'\t[{x}] = {{ name = {q(items[x]["name"])}, quality = {items[x]["quality"]}, {f"side = {side_of(items[x])}, " if side_of(items[x]) else ""}{", ".join(map(source_row, src[:8]))} }},\n')
 write("Sources.lua", "-- kind, who or what, where, side (0 both, 1 Alliance, 2 Horde), creature, faction, item, honor, copper or rank, how many or what standing\nns.Sources = {\n" + "".join(body) + "}\n")
@@ -557,22 +571,64 @@ for x, e in sorted(enchanted.items()):
     body.append(f'\t[{x}] = {{ {kind} = {x}, effect = {e["effectId"]}, name = {q(name)}, text = {q(enchant_text(e))}, {", ".join(map(source_row, src[:8]))} }},\n')
 write("Enchants.lua", "ns.Enchants = {\n" + "".join(body) + "}\n")
 
-# type:armor:weapon:hand:ranged:effect:classes:suffix points|stat=value,...|dps:speed
+# What wearing several pieces of a set gives, where it is plain stats: read from the bonus' own text.
+def rating(name): return float(re.search(rf"\b{name}RatingPer{name}Percent\s*=\s*([\d.]+)", ratings_go).group(1))
+ratings_go = "".join(open(os.path.join(f"{SIMS}/sim/core", f)).read() for f in sorted(os.listdir(f"{SIMS}/sim/core")) if f.endswith(".go"))
+HIT, CRIT, HASTE = rating("Hit"), rating("Crit"), rating("Haste")
+SCHOOLS = {"Arcane": 32, "Fire": 33, "Frost": 34, "Nature": 35, "Shadow": 36}
+def both(v): return {14: v, 15: v}
+BONUS_TEXTS = [
+    (r"\+([\d.]+) (Strength|Agility|Stamina|Intellect|Spirit)\.", lambda v, s: {{"Strength": 0, "Agility": 1, "Stamina": 2, "Intellect": 3, "Spirit": 13}[s]: v}),
+    (r"Increases Spirit by ([\d.]+)\.", lambda v: {13: v}),
+    (r"\+([\d.]+) Attack Power\.", both),
+    (r"\+([\d.]+) Armor\.", lambda v: {28: v}),
+    (r"\+([\d.]+) All Resistances\.", lambda v: {k: v for k in SCHOOLS.values()}),
+    (r"\+([\d.]+) (Arcane|Fire|Frost|Nature|Shadow) Resistance\.", lambda v, s: {SCHOOLS[s]: v}),
+    (r"Increase[sd] Defense (?:by |\+)([\d.]+)\.", lambda v: {22: v}),
+    (r"Restores ([\d.]+) mana per 5 sec\.", lambda v: {31: v}),
+    (r"Increases damage and healing done by magical spells and effects by up to ([\d.]+)\.", lambda v: {4: v, 5: v}),
+    (r"Increases healing done by up to ([\d.]+) and damage done by up to ([\d.]+) for all magical spells and effects\.", lambda h, d: {4: h, 5: d}),
+    (r"Improves your chance to hit by ([\d.]+)%\.", lambda v: {17: v * HIT}),
+    (r"Improves your chance to get a critical strike(?: with (?:melee attacks|spells))? by ([\d.]+)%\.", lambda v: {18: v * CRIT}),
+    (r"Increases your attack speed and casting speed by ([\d.]+)%\.", lambda v: {19: v * HASTE}),
+]
+tooltips = json.load(open(f"{SIMS}/assets/database/tooltips.json"))
+def bonus_stats(spell):
+    text = tooltips["spells"].get(str(spell), {}).get("d")
+    if not text or len(text) != 1 or not isinstance(text[0], str): return None
+    for pattern, give in BONUS_TEXTS:
+        m = re.fullmatch(pattern, text[0])
+        if m: return give(*(float(g) if re.fullmatch(r"[\d.]+", g) else g for g in m.groups())), "spells" if "with spells" in text[0] else "melee" if "with melee" in text[0] else None
+set_bonuses, set_rows, silent = set(), [], 0
+for sid in sorted({i["setId"] for i in db["items"] if i.get("setId")}):
+    given = []
+    for count, spell in tooltips["sets"].get(str(sid), {}).get("b", []):
+        found = bonus_stats(spell)
+        if not found: silent += 1; continue
+        stats, kind = found
+        given.append(f'{{ count = {count}, {f"""kind = "{kind}", """ if kind else ""}stats = {{ {", ".join(f"[{k}] = {num(v)}" for k, v in sorted(stats.items()))} }} }}')
+    if given:
+        set_bonuses.add(sid)
+        set_rows.append(f"\t[{sid}] = {{ {', '.join(given)} }},\n")
+if 41 not in set_bonuses: problems.append("Dal'Rend's Arms has lost its bonus")
+
+# type:armor:weapon:hand:ranged:effect:classes:suffix points:set|stat=value,...|dps:speed
 body = []
 for i in sorted(db["items"], key=lambda i: i["id"]):
     if not i.get("type"): continue
     o = i["scalingOptions"]["0"]
     head = [i["type"], i.get("armorType", 0), i.get("weaponType", 0), i.get("handType", 0), i.get("rangedWeaponType", 0), 1 if i.get("itemEffects") else 0,
-            sum(1 << c for c in i.get("classAllowlist", [])), o.get("randPropPoints", 0) if i.get("randomSuffixOptions") else 0]
+            sum(1 << c for c in i.get("classAllowlist", [])), o.get("randPropPoints", 0) if i.get("randomSuffixOptions") else 0, i["setId"] if i.get("setId") in set_bonuses else 0]
     stats = {int(k): v for k, v in o.get("stats", {}).items()}
     for k, v in (i.get("pseudoStats") or {}).items() if isinstance(i.get("pseudoStats"), dict) else []: stats[100 + int(k)] = v
     speed = i.get("weaponSpeed", 0)
     dps = (o.get("weaponDamageMin", 0) + o.get("weaponDamageMax", 0)) / 2 / speed if speed else 0
     body.append("\t[%d] = \"%s|%s|%s\",\n" % (i["id"], ":".join(str(h or "") for h in head), ",".join(f"{k}={num(v)}" for k, v in sorted(stats.items()) if v), f"{num(dps)}:{num(speed)}" if dps else ""))
 suffix = "".join(f'\t[{s["id"]}] = "{",".join(f"{k}={num(v)}" for k, v in enumerate(s["unitStats"]["stats"]) if v)}",\n' for s in db["randomSuffixes"])
-write("Items.lua", "ns.Items = {\n" + "".join(body) + "}\n\n-- Shares of an item's suffix points, in ten-thousandths.\nns.Suffixes = {\n" + suffix + "}\n")
+set_bonus_text = "\n-- What several pieces of a set give together, where it is plain stats.\nns.SetBonuses = {\n" + "".join(set_rows) + "}\n"
+write("Items.lua", "ns.Items = {\n" + "".join(body) + "}\n\n-- Shares of an item's suffix points, in ten-thousandths.\nns.Suffixes = {\n" + suffix + "}\n" + set_bonus_text)
 
 commit = subprocess.run(["git", "-C", SIMS, "log", "-1", "--format=%h %cs"], capture_output=True, text=True).stdout.strip()
-print(f"wowsims {commit}: {len(SPECS)} specs, {len(rows)} sets, {len(listed)} listed items, {len(body)} scored items")
+print(f"wowsims {commit}: {len(SPECS)} specs, {len(rows)} sets, {len(listed)} listed items, {len(runners_up)} runners-up, {len(body)} scored items, {len(set_rows)} sets with bonuses ({silent} bonuses not plain stats)")
 print("no source:", missing)
 print("\n".join(["PROBLEMS:"] + problems) if problems else "no problems")

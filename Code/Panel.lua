@@ -5,6 +5,8 @@ local TAB_ICON = "Interface/ICONS/INV_Misc_Toy_01"
 local MAX_SOURCES = 4
 -- A row and the gap under it: what a turn of the mouse wheel scrolls.
 local ROW_EXTENT = 42
+-- The lines above and under the side pane's rows: as wide as the pane, and drawn over the rows.
+local LINE_WIDTH, ABOVE_ROWS = 215, 20
 -- Sets this far below the player's level are behind them.
 local LEVELS_BEHIND = 12
 -- A set worth less than this share of the class's best, piece for piece, is made for someone else.
@@ -189,6 +191,19 @@ local function SetPieces(set, spec)
 	return pieces
 end
 
+-- Two weapons are only for who can wield both.
+local function CanWield(set, spec)
+	if spec.style ~= "dual" then
+		return false
+	end
+	for _, itemID in ipairs(set.items) do
+		if not ns.Judge(itemID, spec) then
+			return false
+		end
+	end
+	return true
+end
+
 local function SetWorth(set, spec)
 	local total, pieces = 0, SetPieces(set, spec)
 	for _, itemID in ipairs(pieces) do
@@ -197,13 +212,17 @@ local function SetWorth(set, spec)
 	return total / #pieces / set.ilvl
 end
 
+-- PvP sets, heavy on stamina, are held against their own kind, and so are weapons.
+local function SetKind(set)
+	return set.weapons and "weapons" or set.pvp or 0
+end
+
 function ns.GetSets(spec)
-	-- PvP sets, heavy on stamina, are held against their own kind.
 	local sets, best = {}, {}
 	for _, set in ipairs(ns.Sets) do
-		if set.classes[ns.CLASS] and (set.side == 0 or set.side == ns.Side()) and set.level >= UnitLevel("player") - LEVELS_BEHIND then
+		if set.classes[ns.CLASS] and (set.side == 0 or set.side == ns.Side()) and set.level >= UnitLevel("player") - LEVELS_BEHIND and (not set.weapons or CanWield(set, spec)) then
 			local worth = SetWorth(set, spec)
-			local kind = set.pvp or 0
+			local kind = SetKind(set)
 			best[kind] = math.max(best[kind] or 0, worth)
 			table.insert(sets, { set = set, worth = worth })
 		end
@@ -211,7 +230,7 @@ function ns.GetSets(spec)
 
 	local fitting = {}
 	for _, entry in ipairs(sets) do
-		if entry.worth >= best[entry.set.pvp or 0] * SET_FIT then
+		if entry.worth >= best[SetKind(entry.set)] * SET_FIT then
 			table.insert(fitting, { key = entry.set.id, name = entry.set.name, items = SetPieces(entry.set, spec), versus = entry.set.pvp and spec.versus })
 		end
 	end
@@ -251,14 +270,20 @@ function PaperDollGearSetMixin:OnClick()
 	ns.Panel:Update()
 end
 
+local HOVER_ALPHA = 0.1
+
+local function SetHighlight(row, alpha)
+	for _, region in ipairs(row.Highlight) do
+		region:SetAlpha(alpha)
+	end
+end
+
 PaperDollGearItemMixin = {}
 
 function PaperDollGearItemMixin:RefreshHighlight()
 	local isSelected = ns.Panel.selected.key == self.data.key
-	local alpha = isSelected and 0.2 or self:IsMouseOver() and 0.1 or 0
-	for _, region in ipairs(self.Highlight) do
-		region:SetAlpha(alpha)
-	end
+	local alpha = isSelected and 0.2 or self:IsMouseOver() and HOVER_ALPHA or 0
+	SetHighlight(self, alpha)
 end
 
 function PaperDollGearItemMixin:Init(data)
@@ -348,14 +373,43 @@ local function CreateFace(row)
 	return face
 end
 
+-- A row for an item: its tooltip, and its own page on a click where there is one.
+local function SetUpItemRow(row)
+	row:SetMouseMotionEnabled(true)
+	row:SetMouseClickEnabled(true)
+	row:SetScript("OnEnter", function()
+		if row.entry then
+			SetHighlight(row, ns.Sources[row.entry.itemID] and HOVER_ALPHA or 0)
+			ShowEntryTooltip(row, row.entry)
+		end
+	end)
+	row:SetScript("OnLeave", function()
+		SetHighlight(row, 0)
+		GameTooltip:Hide()
+	end)
+	row:SetScript("OnMouseUp", function()
+		if row.entry and not OnEntryClick(row.entry) and ns.Sources[row.entry.itemID] then
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			SetHighlight(row, 0)
+			ns.Panel:Select(row.entry)
+		end
+	end)
+end
+
+-- An item that has no row in the list on the left.
+local function LooseEntry(itemID, spec)
+	return { kind = "item", key = "option" .. itemID, itemID = itemID, spec = spec, owned = ns.IsOwned(itemID), loose = true }
+end
+
 PaperDollGearDetailMixin = {}
 
 function PaperDollGearDetailMixin:OnLoad()
 	self.rows = {}
 	for i = 1, MAX_SOURCES do
-		local row = CreateFrame("Frame", nil, self.ScrollBox.Sources, "CharacterFrameSidePaneIconRowTemplate")
+		local row = CreateFrame("Frame", nil, self.ScrollBox.Sources, "CharacterFrameSidePaneIconRowTemplate, PaperDollGearHighlightTemplate")
 		row.layoutIndex = i
 		row.Face = CreateFace(row)
+		SetUpItemRow(row)
 		self.rows[i] = row
 	end
 
@@ -364,22 +418,18 @@ function PaperDollGearDetailMixin:OnLoad()
 	self.OptionsHeader.Label:SetText("Other Options")
 	self.options = {}
 	for i = 1, ns.MAX_OPTIONS do
-		local row = CreateFrame("Frame", nil, self.ScrollBox.Sources, "CharacterFrameSidePaneIconRowTemplate")
+		local row = CreateFrame("Frame", nil, self.ScrollBox.Sources, "CharacterFrameSidePaneIconRowTemplate, PaperDollGearHighlightTemplate")
 		row.layoutIndex = MAX_SOURCES + 1 + i
-		row:SetMouseMotionEnabled(true)
-		row:SetMouseClickEnabled(true)
-		row:SetScript("OnEnter", function() ShowEntryTooltip(row, row.entry) end)
-		row:SetScript("OnLeave", GameTooltip_Hide)
-		row:SetScript("OnMouseUp", function()
-			if not OnEntryClick(row.entry) then
-				PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-				ns.Panel:Select(row.entry)
-			end
-		end)
+		SetUpItemRow(row)
 		self.options[i] = row
 	end
 
-	local view = CreateScrollBoxLinearView()
+	for _, line in ipairs({ self.Divider, self.BottomLine }) do
+		line.Texture:SetWidth(LINE_WIDTH)
+		line:SetFrameLevel(self:GetFrameLevel() + ABOVE_ROWS)
+	end
+
+	local view = CreateScrollBoxLinearView(8, 8)
 	view:SetPanExtent(ROW_EXTENT)
 	ScrollUtil.InitScrollBoxWithScrollBar(self.ScrollBox, self.ScrollBar, view)
 	self.ScrollBar:SetHideIfUnscrollable(true)
@@ -396,7 +446,7 @@ function PaperDollGearDetailMixin:ShowOptions(entry)
 		local itemID = found[i]
 		row:SetShown(itemID ~= nil)
 		if itemID then
-			row.entry = { kind = "item", key = "option" .. itemID, itemID = itemID, spec = entry.spec, owned = ns.IsOwned(itemID), loose = true }
+			row.entry = LooseEntry(itemID, entry.spec)
 			row.Icon:SetTexture(EntryIcon(row.entry))
 			SetEntryName(row.Label, row.entry)
 			local use = purpose[itemID] and "\n" .. NORMAL_FONT_COLOR:WrapTextInColorCode("Best " .. purpose[itemID]) or ""
@@ -466,6 +516,7 @@ function PaperDollGearDetailMixin:SetEntry(entry)
 	for i, row in ipairs(self.rows) do
 		local source = sources[i]
 		row:SetShown(source ~= nil)
+		row.entry = source and source[1] == "item" and LooseEntry(source[5], entry.spec or ns.GetSpec()) or false
 		if source then
 			row.Face:SetSource(SourceIcon(source), (source[1] == "drop" or source[1] == "vendor" or source[1] == "quest") and source[5] or nil)
 			-- As at a vendor's: what the player is short of is red.
@@ -585,7 +636,7 @@ function PaperDollGearFrameMixin:Update()
 	AddSet("pvp", ns.RankNames[3], OwnSide(spec.pvp), spec.versus)
 	AddSet("preraid", ns.RankNames[1], OwnSide(spec.preraid))
 	AddEntries("enchants", "Best Enchants", enchants)
-	table.insert(rows, { kind = "section", name = "Armor Sets" })
+	table.insert(rows, { kind = "section", name = "Sets" })
 	for _, set in ipairs(ns.GetSets(spec)) do
 		AddSet(set.key, set.name, set.items, set.versus)
 	end

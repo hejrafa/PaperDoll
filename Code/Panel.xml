@@ -58,8 +58,7 @@
 		</Scripts>
 	</Button>
 
-	<Button name="PaperDollGearItemTemplate" mixin="PaperDollGearItemMixin" virtual="true">
-		<Size y="44"/>
+	<Frame name="PaperDollGearHighlightTemplate" virtual="true">
 		<Layers>
 			<!-- The highlight of Blizzard's ReputationEntryTemplate, under everything else. -->
 			<Layer level="BACKGROUND" textureSubLevel="-8">
@@ -85,6 +84,26 @@
 					</Anchors>
 				</Texture>
 			</Layer>
+		</Layers>
+	</Frame>
+
+	<!-- A line that the rows of a list scroll under: its middle is the edge. -->
+	<Frame name="PaperDollGearLineTemplate" virtual="true">
+		<Size x="1" y="1"/>
+		<Layers>
+			<Layer level="OVERLAY">
+				<Texture parentKey="Texture" atlas="UI-Character-Info-ScrollLine" useAtlasSize="true">
+					<Anchors>
+						<Anchor point="CENTER"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+		</Layers>
+	</Frame>
+
+	<Button name="PaperDollGearItemTemplate" inherits="PaperDollGearHighlightTemplate" mixin="PaperDollGearItemMixin" virtual="true">
+		<Size y="44"/>
+		<Layers>
 			<Layer level="BACKGROUND">
 				<Texture parentKey="IconSlot" atlas="UI-Character-Info-GearSlot" useAtlasSize="true">
 					<Anchors>
@@ -209,13 +228,6 @@
 							</Anchors>
 						</FontString>
 					</Layer>
-					<Layer level="BORDER">
-						<Texture parentKey="Divider" atlas="UI-Character-Info-ScrollLine" useAtlasSize="true">
-							<Anchors>
-								<Anchor point="TOP" relativeKey="$parent.Status" relativePoint="BOTTOM" y="-8"/>
-							</Anchors>
-						</Texture>
-					</Layer>
 				</Layers>
 				<Frames>
 					<Button parentKey="ItemButton" mixin="PaperDollGearDetailButtonMixin">
@@ -258,11 +270,18 @@
 							<OnLeave function="GameTooltip_Hide"/>
 						</Scripts>
 					</Button>
+					<Frame parentKey="Divider" inherits="PaperDollGearLineTemplate">
+						<Anchors>
+							<Anchor point="TOP" relativeKey="$parent.Status" relativePoint="BOTTOM" y="-11"/>
+						</Anchors>
+					</Frame>
+					<!-- Set in from the frame as the stats on the character sheet (CharacterStatsPaneScrollBoxTemplate). -->
 					<Frame parentKey="ScrollBox" inherits="WowScrollBox">
 						<Size x="195"/>
 						<Anchors>
-							<Anchor point="TOP" relativeKey="$parent.Divider" relativePoint="BOTTOM" y="-6"/>
-							<Anchor point="BOTTOM"/>
+							<Anchor point="TOP" relativeKey="$parent.Divider" relativePoint="CENTER" x="-12"/>
+							<!-- As far down as the list on the left. -->
+							<Anchor point="BOTTOM" x="-12" y="1"/>
 						</Anchors>
 						<Frames>
 							<Frame parentKey="Sources" inherits="VerticalLayoutFrame">
@@ -276,10 +295,15 @@
 					</Frame>
 					<EventFrame parentKey="ScrollBar" inherits="MinimalScrollBar">
 						<Anchors>
-							<Anchor point="TOPLEFT" relativeKey="$parent.ScrollBox" relativePoint="TOPRIGHT" x="3" y="-2"/>
-							<Anchor point="BOTTOMLEFT" relativeKey="$parent.ScrollBox" relativePoint="BOTTOMRIGHT" x="3" y="2"/>
+							<Anchor point="TOPLEFT" relativeKey="$parent.ScrollBox" relativePoint="TOPRIGHT" x="5" y="-8"/>
+							<Anchor point="BOTTOMLEFT" relativeKey="$parent.ScrollBox" relativePoint="BOTTOMRIGHT" x="5" y="4"/>
 						</Anchors>
 					</EventFrame>
+					<Frame parentKey="BottomLine" inherits="PaperDollGearLineTemplate">
+						<Anchors>
+							<Anchor point="CENTER" relativeKey="$parent.ScrollBox" relativePoint="BOTTOM" x="12"/>
+						</Anchors>
+					</Frame>
 				</Frames>
 				<Scripts>
 					<OnLoad method="OnLoad"/>

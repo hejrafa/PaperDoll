@@ -51,7 +51,7 @@ local function GetItem(itemID)
 		local text = ns.Items[itemID]
 		if text then
 			local head, stats, weapon = strsplit("|", text)
-			local kind, armor, weaponType, hand, ranged, effect, classes, suffixPoints = strsplit(":", head)
+			local kind, armor, weaponType, hand, ranged, effect, classes, suffixPoints, set = strsplit(":", head)
 			local dps, speed = strsplit(":", weapon)
 			item = {
 				id = itemID,
@@ -63,6 +63,7 @@ local function GetItem(itemID)
 				effect = effect == "1",
 				classes = tonumber(classes) or 0,
 				suffixPoints = tonumber(suffixPoints) or 0,
+				set = tonumber(set),
 				stats = ParseStats(stats),
 				dps = tonumber(dps) or 0,
 				speed = tonumber(speed) or 0,
@@ -174,7 +175,7 @@ end
 
 -- A bonus this large a share of an item's own worth decides whether it is the best.
 local PLACE_SHARE = 0.2
-ns.MAX_OPTIONS = 30
+ns.MAX_OPTIONS = 50
 
 -- "in forests" for an item that owes its spot in the lists to a bonus it only has there.
 function ns.GetPlace(itemID, spec)
@@ -231,8 +232,8 @@ local function SameSlot(item, other, spec)
 		and (spec.style ~= "dagger" or item.weapon == WEAPON_DAGGER)
 end
 
--- What else to wear in an item's slot, but for the best in slot lists: what beats it against some creatures, what
--- the pre-raid list or another spec's names for its effect, then the best by stats. Also returns what some are best for.
+-- What else to wear in an item's slot, but for the best in slot lists: the pre-raid list's, what beats it
+-- against some creatures, what another spec's list names for its effect, then the best by stats. Also returns what some are best for.
 function ns.GetOptions(itemID, spec)
 	local own, options, order, purpose = GetItem(itemID), {}, {}, {}
 	if not own then
@@ -247,10 +248,10 @@ function ns.GetOptions(itemID, spec)
 			local against = ns.Creatures[id]
 			local worth = against and not spec.always and score + BonusWorth(against, spec)
 			local vouched = item.effect and VouchedBy(id, spec)
-			if worth and worth > top then
-				order[id], purpose[id] = 300000 + worth, against.name
-			elseif item.effect and ns.GetRank(id, spec) == 1 then
-				order[id] = 200000 + score
+			if ns.GetRank(id, spec) == 1 then
+				order[id] = 300000 + score
+			elseif worth and worth > top then
+				order[id], purpose[id] = 200000 + worth, against.name
 			elseif vouched then
 				order[id], purpose[id] = 100000 + score, vouched
 			elseif score > 0 then
@@ -282,6 +283,51 @@ end
 local function Worn(slot)
 	local link = GetInventoryItemLink("player", slot)
 	return link and FromLink(link), link
+end
+
+local LAST_SLOT = 18
+
+local function SetBonusWorth(setID, pieces, spec)
+	local worth, count = 0, 0
+	for _ in pairs(pieces) do
+		count = count + 1
+	end
+	for _, bonus in ipairs(ns.SetBonuses[setID] or {}) do
+		-- Attack power tells who strikes from who casts, for a chance that only one of them has.
+		local kind = (spec.weights[14] or 0) > 0 and "melee" or "spells"
+		if count >= bonus.count and (not bonus.kind or bonus.kind == kind) then
+			worth = worth + BonusWorth(bonus, spec)
+		end
+	end
+	return worth
+end
+
+-- What putting an item in a slot does to the set bonuses: those it completes, less those it breaks.
+local function SetGain(item, slot, spec, emptied)
+	local before, after = {}, {}
+	local function Count(counts, piece)
+		if piece and piece.set then
+			counts[piece.set] = counts[piece.set] or {}
+			counts[piece.set][piece.id] = true
+		end
+	end
+	for worn = 1, LAST_SLOT do
+		local piece = Worn(worn)
+		Count(before, piece)
+		if worn ~= slot and worn ~= emptied then
+			Count(after, piece)
+		end
+	end
+	Count(after, item)
+
+	local gain = 0
+	for setID, pieces in pairs(after) do
+		gain = gain + SetBonusWorth(setID, pieces, spec)
+	end
+	for setID, pieces in pairs(before) do
+		gain = gain - SetBonusWorth(setID, pieces, spec)
+	end
+	return gain
 end
 
 local MARGIN = 0.02
@@ -354,7 +400,7 @@ local function JudgeWeapon(item, spec)
 		if off and (not main or ns.GetRank(off.id, spec) > ns.GetRank(main.id, spec)) then
 			pair = off
 		end
-		return Compare(item, Score(item, SLOT_MAIN, spec), pair, mainScore + offScore, spec)
+		return Compare(item, Score(item, SLOT_MAIN, spec) + SetGain(item, SLOT_MAIN, spec, SLOT_OFF), pair, mainScore + offScore, spec)
 	end
 
 	if main and main.hand == HAND_TWO then
@@ -368,11 +414,11 @@ local function JudgeWeapon(item, spec)
 
 	local verdict
 	if item.hand ~= HAND_OFF and not held then
-		verdict = Compare(item, Score(item, SLOT_MAIN, spec), main, mainScore, spec)
+		verdict = Compare(item, Score(item, SLOT_MAIN, spec) + SetGain(item, SLOT_MAIN, spec), main, mainScore, spec)
 	end
 	local dual = style == "dual" or style == "dagger" or ns.CLASS == "HUNTER"
 	if held or (dual and item.hand ~= HAND_MAIN) then
-		verdict = Better(verdict, Compare(item, Score(item, SLOT_OFF, spec), off, offScore, spec))
+		verdict = Better(verdict, Compare(item, Score(item, SLOT_OFF, spec) + SetGain(item, SLOT_OFF, spec), off, offScore, spec))
 	end
 	return verdict or "down"
 end
@@ -395,7 +441,7 @@ function ns.Judge(link, spec)
 	for _, slot in ipairs(SLOTS[item.type] or {}) do
 		local worn, wornLink = Worn(slot)
 		if worn or not wornLink then
-			verdict = Better(verdict, Compare(item, Score(item, slot, spec), worn, worn and Score(worn, slot, spec) or 0, spec))
+			verdict = Better(verdict, Compare(item, Score(item, slot, spec) + SetGain(item, slot, spec), worn, worn and Score(worn, slot, spec) or 0, spec))
 		end
 	end
 	return verdict

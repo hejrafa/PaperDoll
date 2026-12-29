@@ -49,7 +49,7 @@ local function Load(class, side, points, level)
 	env.UnitClass = function() return class, class, CLASS_IDS[class] end
 	env.UnitFactionGroup = function() return side end
 	env.UnitLevel = function() return level or 60 end
-	env.CreateFrame = function(kind, name, parent) local f = Frame(); if kind == "PlayerModel" then f.npcID = false; f.SetCreature = function(_, id) f.asked = id end; f.ClearModel = function() f.asked = nil end; f.GetDisplayInfo = function() return rawget(f, "display") or 0 end end; f.GetParent = function() return parent end; table.insert(created, f); if name then env[name] = f end return f end
+	env.CreateFrame = function(kind, name, parent, template) local f = Frame(); if tostring(template):find("Highlight") then f.Highlight = { Frame(), Frame(), Frame() } end; if kind == "PlayerModel" then f.npcID = false; f.SetCreature = function(_, id) f.asked = id end; f.ClearModel = function() f.asked = nil end; f.GetDisplayInfo = function() return rawget(f, "display") or 0 end end; f.GetParent = function() return parent end; table.insert(created, f); if name then env[name] = f end return f end
 	env.C_SpecializationInfo = { GetActiveSpecGroup = function() return 2 end, GetCombatConfigIDForSpecGroup = function(group) return group == 2 and env.config or nil end }
 	env.config = 70
 	-- The client hands the trees over in no particular order.
@@ -77,7 +77,7 @@ local function Load(class, side, points, level)
 	env.Enum = { TooltipDataType = { Item = 0 } }
 	env.TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) env.tooltipCall = fn end }
 	env.EventUtil = { ContinueAfterAllEvents = function(fn, event) assert(event == "PLAYER_ENTERING_WORLD"); fn() end }
-	env.GameTooltip = { lines = {}, AddDoubleLine = function(t, a, b) table.insert(t.lines, a .. " | " .. b) end }
+	env.GameTooltip = { lines = {}, SetOwner = function() end, SetItemByID = function() end, Show = function() end, Hide = function() end, AddDoubleLine = function(t, a, b) table.insert(t.lines, a .. " | " .. b) end }
 	env.TooltipUtil = { GetDisplayedItem = function() return "x", env.shownLink end }
 	env.hooksecurefunc = function(t, k, fn) local old = t[k]; t[k] = function(...) old(...); fn(...) end end
 	env.CreateScrollBoxListLinearView = function() return Frame() end
@@ -136,7 +136,7 @@ check("raid ring over pre-raid ring", ns.Judge(278945, spec), "up")
 
 -- Suffixes: the same green with and without agility.
 local function first(pred) for id in pairs(ns.Items) do if pred(id, ns.Items[id]) then return id end end end
-local green = first(function(_, t) return t:match("^10:2:::::0?:%d+|[^|]*|$") and (tonumber(t:match("^10:2:::::0?:(%d+)")) or 0) > 15 end)
+local green = first(function(_, t) return t:match("^10:2:::::0?:%d+:|[^|]*|$") and (tonumber(t:match("^10:2:::::0?:(%d+)")) or 0) > 15 end)
 if green then
 	gear[8] = nil
 	local agi = first(function() return false end)
@@ -222,6 +222,14 @@ do
 	check("quest giver's face", subPanel.Detail.rows[1].Face.npcID, 230317)
 	check("dungeon bracers", Rows(226830):match("^[^;]+; <red>Shadowcraft Bracers"), "Quest: An Earnest Proposition/Mokvar, Orgrimmar/Part 1 of 4; <red>Shadowcraft Bracers"); check("their fee", Rows(226830):match("[^ ]+$"), "<red>200000c")
 	check("insignia", Rows(274444), "Brave Stonehide/Orgrimmar; Rank 2/PVP_RANK_6_0; <red>5250 Honor; 15000c")
+	-- A piece to hand in opens its own page; a seal only has a tooltip.
+	subPanel:Update(); Rows(226829); local need = subPanel.Detail.rows[2]; subPanel.Detail.rows[1].scripts.OnMouseUp(); check("a quest opens nothing", subPanel.selected.itemID, 226829)
+	need.scripts.OnEnter(); check("row lights up", need.Highlight[3].alpha, 0.1); need.scripts.OnLeave(); check("and out", need.Highlight[3].alpha, 0)
+	need.scripts.OnMouseUp(); check("old cap opens", subPanel.selected.itemID, 16707); check("old cap's boss", subPanel.Detail.rows[1].Label.text, "Darkmaster Gandling\nScholomance")
+	subPanel:Update(); check("old cap stays open", subPanel.selected.itemID, 16707)
+	Rows(272526); subPanel.Detail.rows[3].scripts.OnMouseUp(); check("a seal has no page", subPanel.selected.itemID, 272526)
+	subPanel.Detail.rows[1].scripts.OnMouseUp(); check("rare helm opens", subPanel.selected.itemID, 272474)
+	Rows(276786); subPanel.Detail.rows[2].scripts.OnMouseUp(); check("glaive opens", subPanel.selected.itemID, 269027); check("its cache", subPanel.Detail.rows[1].Label.text, "Cache of the Warden\nThe Barrow Deeps")
 	check("glaive chain", Rows(276786), "Quest: The Darkened Glaive/Maerion Thaelemaches, Mount Hyjal/End of a quest chain; <red>Sonya's Darkened Glaive/Cache of the Warden, The Barrow Deeps; Umbrinoth/The Barrow Deeps")
 	check("made or bought", Rows(273929), "Leatherworking; Auction House"); check("made for oneself", Rows(250554), "Blacksmithing/Your own profession")
 	check("deck", Rows(19289), "Quest: Darkmoon Elementals Deck/Darkmoon Faire; <red>Elementals Deck/Ace to Eight of Elementals, or Auction House")
@@ -267,9 +275,9 @@ for side, id in pairs({ Horde = 19120, Alliance = 270275 }) do
 	check("no place in PvP", ns.GetPlace(id, spec.versus), nil); check("forest counts in PvP", ns.ScoreItem(id, spec.versus) > ns.ScoreItem(280065, spec.versus), true)
 	detail:SetEntry({ itemID = id, spec = spec })
 	check("place in detail", detail.Slot.text, "Head\n* PvE Best in Slot in forests"); check("header", detail.OptionsHeader:IsShown(), true)
-	check("options", table.concat(ns.GetOptions(id, spec), ",", 1, 4), "18465,11815,19289,280065")
-	check("option row", detail.options[1].Label.text:match("^[^\n]+"), "Royal Seal of Eldre'Thalas"); check("option use", detail.options[1].Label.text:match("\n([^\n]+)\n."), "Best against humanoids"); check("plain option", detail.options[2].Label.text:find("Best"), nil)
-	check("maelstrom vouched for", detail.options[3].Label.text:match("\n([^\n]+)\n"), "Best for Combat")
+	check("options", table.concat(ns.GetOptions(id, spec), ",", 1, 4), "11815,278487,13209,18465")
+	check("option row", detail.options[1].Label.text:match("^[^\n]+"), "Hand of Justice"); check("option use", detail.options[4].Label.text:match("\n([^\n]+)\n."), "Best against humanoids"); check("plain option", detail.options[1].Label.text:find("Best"), nil)
+	for _, row in ipairs(detail.options) do if row:IsShown() and row.entry.itemID == 19289 then check("maelstrom vouched for", row.Label.text:match("\n([^\n]+)\n"), "Best for Combat") end end
 	local shown = 0; for _, row in ipairs(detail.options) do shown = shown + (row:IsShown() and 1 or 0) end
 	check("all options at once", shown, #ns.GetOptions(id, spec)); check("more than a few", shown > 5, true)
 	local tops = 0; detail.ScrollBox.ScrollToBegin = function() tops = tops + 1 end
@@ -321,8 +329,8 @@ do
 	star:OnClick(); check("set on top", Names()[1], "My Set"); check("star is on", star.atlas, "auctionhouse-icon-favorite"); check("still selected", panel.selected.itemID, HOJ)
 	-- An option can be looked at and starred too, for PvP as well.
 	panel:Select({ kind = "item", key = "x", itemID = RUNE or 19120, spec = ns.GetSpec() })
-	local option = panel.Detail.options[1]; option.scripts.OnMouseUp(); check("option opens", panel.selected.itemID, option.entry.itemID == panel.selected.itemID and panel.selected.itemID or 18465)
-	panel:Update(); check("option stays open", panel.selected.itemID, 18465)
+	local option = panel.Detail.options[1]; option.scripts.OnMouseUp(); check("option opens", panel.selected.itemID, option.entry.itemID == panel.selected.itemID and panel.selected.itemID or 11815)
+	panel:Update(); check("option stays open", panel.selected.itemID, 11815)
 	panel:Select({ kind = "item", key = "pvp274444", itemID = 274444, spec = ns.GetSpec().versus }); star:OnClick()
 	panel:Select({ kind = "item", key = CAP, itemID = CAP, spec = ns.GetSpec() }); star:OnClick()
 	check("slot order", Mine(), CAP .. "," .. HOJ .. ",274444")
@@ -333,6 +341,29 @@ do
 	panel:Select({ kind = "item", key = "my" .. CAP, itemID = CAP, spec = ns.GetSpec() }); star:OnClick()
 	check("removed", Mine(), HOJ .. ",274444"); check("stays in view", panel.selected.itemID, CAP)
 	panel:Select({ kind = "item", key = "enchant1", enchant = ns.Enchants[1249059], slot = 2 }); check("no star for enchants", star:IsShown(), false)
+end
+
+-- Set bonuses: what a piece completes counts for it, what it breaks counts against it.
+do
+	local ns, gear = Load("ROGUE", "Horde", { 0, 0, 31 })
+	local spec, CHARGE, GUARDIAN, TOOTH = ns.GetSpec(), 12940, 12939, 280021
+	gear[16], gear[17] = TOOTH, TOOTH; check("guardian without its twin", ns.Judge(GUARDIAN, spec), "down")
+	gear[16], gear[17] = CHARGE, TOOTH
+	check("guardian completes the pair", ns.Judge(GUARDIAN, spec), "up"); check("for PvP too", ns.Judge(GUARDIAN, spec.versus), "up")
+	gear[16], gear[17] = CHARGE, GUARDIAN; check("tooth breaks the pair", ns.Judge(TOOTH, spec), "down")
+	local bonuses = ns.SetBonuses[41]; ns.SetBonuses[41] = nil
+	gear[16], gear[17] = CHARGE, TOOTH; check("only for the bonus", ns.Judge(GUARDIAN, spec), "down")
+	ns.SetBonuses[41] = bonuses
+end
+
+-- Runners-up, and a set of two weapons for who can wield both.
+do
+	local ns = Load("ROGUE", "Horde", { 0, 0, 31 })
+	local function Has(list, id) for _, x in ipairs(list) do if x == id then return true end end return false end
+	local function HasSet(spec) for _, set in ipairs(ns.GetSets(spec)) do if set.name == "Dal'Rend's Arms" then return true end end return false end
+	check("main hand sword", Has(ns.GetOptions(22384, ns.GetSpec()), 12940), true); check("off hand sword", Has(ns.GetOptions(18202, ns.GetSpec()), 12939), true)
+	for _, spec in ipairs(ns.ClassSpecs) do check("Dal'Rend's for " .. spec.name, HasSet(spec), spec.style == "dual") end
+	check("not both in one hand", Has(ns.GetOptions(18202, ns.GetSpec()), 12940), false)
 end
 
 -- Every spec on both sides: the panel draws, every listed item can be worn and has a source.
@@ -372,7 +403,7 @@ for class in pairs(CLASS_IDS) do
 					local verdict = ns.Judge(id, judge)
 					checks = checks + 1
 					-- Random-suffix items have no verdict until the suffix is known.
-					local rolled = (ns.Items[id] or ""):match("^[^|]*:([1-9]%d*)|")
+					local rolled = (ns.Items[id] or ""):match("^[^|]*:([1-9]%d*):%d*|")
 					if verdict ~= "up" and not (verdict == nil and rolled) then failures = failures + 1; print("FAIL " .. label .. ": " .. tostring(verdict)) end
 					local reachable = false
 					for _, s in ipairs(ns.Sources[id] or {}) do reachable = reachable or s[4] == 0 or s[4] == ns.Side() end
