@@ -26,6 +26,7 @@ local function Frame()
 	function f:Layout() end
 	function f:GetFrameLevel() return 5 end
 	function f:SetAlpha(a) self.alpha = a end
+	function f:CreateTexture() return Frame() end
 	function f:IsMouseOver() return self.over end
 	function f:MarkDirty() end
 	function f:SetDataProvider(d) self.data = d end
@@ -49,7 +50,8 @@ local function Load(class, side, points, level)
 	env.UnitClass = function() return class, class, CLASS_IDS[class] end
 	env.UnitFactionGroup = function() return side end
 	env.UnitLevel = function() return level or 60 end
-	env.CreateFrame = function(kind, name, parent, template) local f = Frame(); if tostring(template):find("Highlight") then f.Highlight = { Frame(), Frame(), Frame() } end; if kind == "PlayerModel" then f.npcID = false; f.SetCreature = function(_, id) f.asked = id end; f.ClearModel = function() f.asked = nil end; f.GetDisplayInfo = function() return rawget(f, "display") or 0 end end; f.GetParent = function() return parent end; table.insert(created, f); if name then env[name] = f end return f end
+	env.C_Texture = { GetAtlasInfo = function() return { width = 6, height = 24 } end }
+	env.CreateFrame = function(kind, name, parent, template) local f = Frame(); if kind == "PlayerModel" then f.npcID = false; f.SetCreature = function(_, id) f.asked = id end; f.ClearModel = function() f.asked = nil end; f.GetDisplayInfo = function() return rawget(f, "display") or 0 end end; f.GetParent = function() return parent end; table.insert(created, f); if name then env[name] = f end return f end
 	env.C_SpecializationInfo = { GetActiveSpecGroup = function() return 2 end, GetCombatConfigIDForSpecGroup = function(group) return group == 2 and env.config or nil end }
 	env.config = 70
 	-- The client hands the trees over in no particular order.
@@ -172,7 +174,7 @@ do
 		if r.enchant then
 			found[r.slot] = r
 			local row = Frame(); for k, v in pairs(env.PaperDollGearItemMixin) do row[k] = v end
-			row.Highlight = { Frame(), Frame(), Frame() }
+			row:OnLoad(); check("parts of the highlight", #row.Highlight, 7)
 			row:Init(r); print("   ", row.Name.text, "|", row.Source.text, "|", r.owned)
 			panel:Select(r)
 			row:RefreshHighlight(); check("selected row", row.Highlight[3].alpha, 0.2)

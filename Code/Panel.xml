@@ -58,35 +58,6 @@
 		</Scripts>
 	</Button>
 
-	<Frame name="PaperDollGearHighlightTemplate" virtual="true">
-		<Layers>
-			<!-- The highlight of Blizzard's ReputationEntryTemplate, under everything else. -->
-			<Layer level="BACKGROUND" textureSubLevel="-8">
-				<Texture parentKey="Left" atlas="charactercreate-customize-dropdown-linemouseover-side" parentArray="Highlight" alpha="0">
-					<Size x="6"/>
-					<Anchors>
-						<Anchor point="TOPLEFT"/>
-						<Anchor point="BOTTOMLEFT"/>
-					</Anchors>
-				</Texture>
-				<Texture parentKey="Right" atlas="charactercreate-customize-dropdown-linemouseover-side" parentArray="Highlight" alpha="0">
-					<Size x="6"/>
-					<TexCoords left="1" right="0" top="0" bottom="1"/>
-					<Anchors>
-						<Anchor point="TOPRIGHT"/>
-						<Anchor point="BOTTOMRIGHT"/>
-					</Anchors>
-				</Texture>
-				<Texture parentKey="Middle" atlas="charactercreate-customize-dropdown-linemouseover-middle" parentArray="Highlight" alpha="0">
-					<Anchors>
-						<Anchor point="TOPLEFT" relativeKey="$parent.Left" relativePoint="TOPRIGHT"/>
-						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Right" relativePoint="BOTTOMLEFT"/>
-					</Anchors>
-				</Texture>
-			</Layer>
-		</Layers>
-	</Frame>
-
 	<!-- A line that the rows of a list scroll under: its middle is the edge. -->
 	<Frame name="PaperDollGearLineTemplate" virtual="true">
 		<Size x="1" y="1"/>
@@ -101,7 +72,7 @@
 		</Layers>
 	</Frame>
 
-	<Button name="PaperDollGearItemTemplate" inherits="PaperDollGearHighlightTemplate" mixin="PaperDollGearItemMixin" virtual="true">
+	<Button name="PaperDollGearItemTemplate" mixin="PaperDollGearItemMixin" virtual="true">
 		<Size y="44"/>
 		<Layers>
 			<Layer level="BACKGROUND">
@@ -143,6 +114,7 @@
 			<OnClick method="OnClick"/>
 			<OnEnter method="OnEnter"/>
 			<OnLeave method="OnLeave"/>
+			<OnLoad method="OnLoad"/>
 		</Scripts>
 	</Button>
 

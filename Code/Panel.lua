@@ -5,6 +5,8 @@ local TAB_ICON = "Interface/ICONS/INV_Misc_Toy_01"
 local MAX_SOURCES = 4
 -- A row and the gap under it: what a turn of the mouse wheel scrolls.
 local ROW_EXTENT = 42
+-- How far the highlight reaches past a row of the side pane, above and under.
+local ROW_ROOM = 3
 -- The lines above and under the side pane's rows: as wide as the pane, and drawn over the rows.
 local LINE_WIDTH, ABOVE_ROWS = 215, 20
 -- Sets this far below the player's level are behind them.
@@ -272,6 +274,41 @@ end
 
 local HOVER_ALPHA = 0.1
 
+local HIGHLIGHT_SIDE, HIGHLIGHT_MIDDLE = "charactercreate-customize-dropdown-linemouseover-side", "charactercreate-customize-dropdown-linemouseover-middle"
+local CORNER = 6
+
+-- The highlight of Blizzard's ReputationEntryTemplate, for a row of any height: theirs stretches with the row,
+-- here the round corners keep their shape and only what is between them grows.
+local function CreateHighlight(row, room)
+	local info = C_Texture.GetAtlasInfo(HIGHLIGHT_SIDE)
+	local share = math.min(info.width / info.height, 0.5)
+	row.Highlight = {}
+	local function Part(atlas, left, right, top, bottom)
+		local part = row:CreateTexture(nil, "BACKGROUND", nil, -8)
+		part:SetAtlas(atlas)
+		part:SetTexCoord(left, right, top, bottom)
+		part:SetAlpha(0)
+		table.insert(row.Highlight, part)
+		return part
+	end
+	local function Side(point, left, right)
+		local top, bottom = Part(HIGHLIGHT_SIDE, left, right, 0, share), Part(HIGHLIGHT_SIDE, left, right, 1 - share, 1)
+		top:SetSize(CORNER, CORNER)
+		top:SetPoint("TOP" .. point, 0, room)
+		bottom:SetSize(CORNER, CORNER)
+		bottom:SetPoint("BOTTOM" .. point, 0, -room)
+		local between = Part(HIGHLIGHT_SIDE, left, right, share, 1 - share)
+		between:SetPoint("TOPLEFT", top, "BOTTOMLEFT")
+		between:SetPoint("BOTTOMRIGHT", bottom, "TOPRIGHT")
+		return top, bottom
+	end
+	local topLeft = Side("LEFT", 0, 1)
+	local _, bottomRight = Side("RIGHT", 1, 0)
+	local middle = Part(HIGHLIGHT_MIDDLE, 0, 1, 0, 1)
+	middle:SetPoint("TOPLEFT", topLeft, "TOPRIGHT")
+	middle:SetPoint("BOTTOMRIGHT", bottomRight, "BOTTOMLEFT")
+end
+
 local function SetHighlight(row, alpha)
 	for _, region in ipairs(row.Highlight) do
 		region:SetAlpha(alpha)
@@ -279,6 +316,10 @@ local function SetHighlight(row, alpha)
 end
 
 PaperDollGearItemMixin = {}
+
+function PaperDollGearItemMixin:OnLoad()
+	CreateHighlight(self, 0)
+end
 
 function PaperDollGearItemMixin:RefreshHighlight()
 	local isSelected = ns.Panel.selected.key == self.data.key
@@ -375,6 +416,7 @@ end
 
 -- A row for an item: its tooltip, and its own page on a click where there is one.
 local function SetUpItemRow(row)
+	CreateHighlight(row, ROW_ROOM)
 	row:SetMouseMotionEnabled(true)
 	row:SetMouseClickEnabled(true)
 	row:SetScript("OnEnter", function()
@@ -406,7 +448,7 @@ PaperDollGearDetailMixin = {}
 function PaperDollGearDetailMixin:OnLoad()
 	self.rows = {}
 	for i = 1, MAX_SOURCES do
-		local row = CreateFrame("Frame", nil, self.ScrollBox.Sources, "CharacterFrameSidePaneIconRowTemplate, PaperDollGearHighlightTemplate")
+		local row = CreateFrame("Frame", nil, self.ScrollBox.Sources, "CharacterFrameSidePaneIconRowTemplate")
 		row.layoutIndex = i
 		row.Face = CreateFace(row)
 		SetUpItemRow(row)
@@ -418,7 +460,7 @@ function PaperDollGearDetailMixin:OnLoad()
 	self.OptionsHeader.Label:SetText("Other Options")
 	self.options = {}
 	for i = 1, ns.MAX_OPTIONS do
-		local row = CreateFrame("Frame", nil, self.ScrollBox.Sources, "CharacterFrameSidePaneIconRowTemplate, PaperDollGearHighlightTemplate")
+		local row = CreateFrame("Frame", nil, self.ScrollBox.Sources, "CharacterFrameSidePaneIconRowTemplate")
 		row.layoutIndex = MAX_SOURCES + 1 + i
 		SetUpItemRow(row)
 		self.options[i] = row
