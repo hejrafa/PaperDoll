@@ -247,15 +247,39 @@
 							<OnLeave function="GameTooltip_Hide"/>
 						</Scripts>
 					</Button>
-					<Frame parentKey="Sources" inherits="VerticalLayoutFrame">
-						<KeyValues>
-							<KeyValue key="spacing" value="4" type="number"/>
-							<KeyValue key="fixedWidth" value="195" type="number"/>
-						</KeyValues>
+					<Button parentKey="Star" mixin="PaperDollGearStarMixin">
+						<Size x="20" y="20"/>
+						<Anchors>
+							<Anchor point="TOPRIGHT" x="-4" y="-10"/>
+						</Anchors>
+						<Scripts>
+							<OnClick method="OnClick"/>
+							<OnEnter method="OnEnter"/>
+							<OnLeave function="GameTooltip_Hide"/>
+						</Scripts>
+					</Button>
+					<Frame parentKey="ScrollBox" inherits="WowScrollBox">
+						<Size x="195"/>
 						<Anchors>
 							<Anchor point="TOP" relativeKey="$parent.Divider" relativePoint="BOTTOM" y="-6"/>
+							<Anchor point="BOTTOM"/>
 						</Anchors>
+						<Frames>
+							<Frame parentKey="Sources" inherits="VerticalLayoutFrame">
+								<KeyValues>
+									<KeyValue key="scrollable" value="true" type="boolean"/>
+									<KeyValue key="spacing" value="4" type="number"/>
+									<KeyValue key="fixedWidth" value="195" type="number"/>
+								</KeyValues>
+							</Frame>
+						</Frames>
 					</Frame>
+					<EventFrame parentKey="ScrollBar" inherits="MinimalScrollBar">
+						<Anchors>
+							<Anchor point="TOPLEFT" relativeKey="$parent.ScrollBox" relativePoint="TOPRIGHT" x="3" y="-2"/>
+							<Anchor point="BOTTOMLEFT" relativeKey="$parent.ScrollBox" relativePoint="BOTTOMRIGHT" x="3" y="2"/>
+						</Anchors>
+					</EventFrame>
 				</Frames>
 				<Scripts>
 					<OnLoad method="OnLoad"/>
@@ -265,6 +289,7 @@
 		<Scripts>
 			<OnLoad method="OnLoad"/>
 			<OnShow method="Update"/>
+			<OnHide method="OnHide"/>
 		</Scripts>
 	</Frame>
 </Ui>

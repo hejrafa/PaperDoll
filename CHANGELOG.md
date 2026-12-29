@@ -2,6 +2,11 @@
 
 ## 0.1.0
 
-- New tab at the end of the character window: the best in slot gear, best enchants and armor sets for your spec, with a checkmark on what you have.
+- New tab at the end of the character window: the best in slot gear for PvE and PvP, best enchants and armor sets for your spec, with a checkmark on what you have.
+- My Set: star any item to put it in a set of your own, one for each spec. Tooltips say when an item is in it.
+- Every item lists other options for its slot.
 - Click an item to see where it comes from: the boss, vendor, quest or profession, and for PvP and Arathi Basin gear the price, rank or reputation it takes. What you're short of is red.
-- Item tooltips say whether an item is an upgrade for your spec.
+- Quests say who gives them and which items you need first, and gear you can buy from other players says so.
+- Item tooltips say whether an item is an upgrade for your spec, for PvE and for PvP.
+- Items that are only the best in some places, like forests, say so.
+- The spec always follows your talents.

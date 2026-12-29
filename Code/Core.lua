@@ -25,52 +25,114 @@ ns.ClassSpecs = {}
 for _, spec in ipairs(ns.Specs) do
 	if spec.class == ns.CLASS then
 		table.insert(ns.ClassSpecs, spec)
+		-- The same spec against players: a list and weights of its own. All battlegrounds are forests, all players humanoids.
+		spec.versus = { name = spec.name, style = spec.style, raid = spec.pvp, preraid = {}, weights = spec.pvpWeights, always = { "in forests", "humanoids" } }
 	end
 end
 
--- The tree with the most points; the client's own answer when none has any.
+-- The tree with the most points in the active spec, counted as Blizzard's talent window does;
+-- nil without any, or before the client knows.
 local function TalentTree()
+	local configID = C_SpecializationInfo.GetCombatConfigIDForSpecGroup(C_SpecializationInfo.GetActiveSpecGroup())
+	local config = configID and C_Traits.GetConfigInfo(configID)
+	local treeID = config and config.treeIDs[1]
+	if not treeID then
+		return
+	end
+
+	local groups, groupIDs = C_Traits.GetGroupDisplayInfoByTreeID(treeID), {}
+	table.sort(groups, function(a, b) return a.orderIndex < b.orderIndex end)
+	for tree, group in ipairs(groups) do
+		groupIDs[tree] = group.groupID
+	end
+	local spent = {}
+	for _, info in ipairs(C_Traits.GetGroupCurrencyInfo(configID, groupIDs)) do
+		spent[info.traitNodeGroupID] = info.currencyInfos[1] and info.currencyInfos[1].spent
+	end
+
 	local best, most = nil, 0
-	for tree = 1, 3 do
-		local ok, _, _, _, _, _, _, points = pcall(C_SpecializationInfo.GetSpecializationInfo, tree)
-		if ok and type(points) == "number" and points > most then
-			best, most = tree, points
+	for tree, groupID in ipairs(groupIDs) do
+		if (spent[groupID] or 0) > most then
+			best, most = tree, spent[groupID]
 		end
 	end
-	return best or C_SpecializationInfo.GetSpecialization()
+	return best
 end
 
-local function TalentSpec()
-	local tree = TalentTree()
-	for _, spec in ipairs(ns.ClassSpecs) do
-		if spec.tree == tree then
-			return spec
-		end
-	end
-	return ns.ClassSpecs[1]
-end
+-- The spec being played, and another one being looked at.
+local own, viewed
 
-local current
-
-function ns.GetSpec()
-	if not current then
+-- Two specs can share a tree, a druid's bear and cat: then the one last picked.
+local function OwnSpec()
+	if not own then
+		local tree = TalentTree()
 		local chosen = PaperDollGearCharDB and PaperDollGearCharDB.spec
 		for _, spec in ipairs(ns.ClassSpecs) do
-			if spec.name == chosen then
-				current = spec
+			if spec.tree == tree and (not own or spec.name == chosen) then
+				own = spec
 			end
 		end
-		current = current or TalentSpec()
 	end
-	return current
+	return own or ns.ClassSpecs[1]
 end
 
--- Picking the spec the talents point at goes back to following the talents.
+function ns.GetSpec()
+	return viewed or OwnSpec()
+end
+
+-- Another spec is only looked at, until the tab closes.
 function ns.SetSpec(spec)
-	PaperDollGearCharDB = PaperDollGearCharDB or {}
-	PaperDollGearCharDB.spec = spec ~= TalentSpec() and spec.name or nil
-	current = nil
+	if spec.tree == OwnSpec().tree then
+		PaperDollGearCharDB = PaperDollGearCharDB or {}
+		PaperDollGearCharDB.spec = spec.name
+		own, viewed = spec, nil
+	else
+		viewed = spec
+	end
 	ns.Refresh()
+end
+
+function ns.ResetSpec()
+	viewed = nil
+end
+
+-- The player's own picks, for each spec: item = "pve" or "pvp", whichever list it was picked from.
+local function MySet(create)
+	local name = ns.GetSpec().name
+	if create then
+		PaperDollGearCharDB = PaperDollGearCharDB or {}
+		PaperDollGearCharDB.sets = PaperDollGearCharDB.sets or {}
+		PaperDollGearCharDB.sets[name] = PaperDollGearCharDB.sets[name] or {}
+	end
+	return PaperDollGearCharDB and PaperDollGearCharDB.sets and PaperDollGearCharDB.sets[name] or {}
+end
+
+function ns.InMySet(itemID)
+	return MySet()[itemID] ~= nil
+end
+
+function ns.ToggleMySet(itemID, spec)
+	local set = MySet(true)
+	set[itemID] = not set[itemID] and (spec == ns.GetSpec().versus and "pvp" or "pve") or nil
+	ns.Refresh()
+end
+
+-- In slot order.
+function ns.GetMySet()
+	local set, items = MySet(), {}
+	for itemID in pairs(set) do
+		if ns.Sources[itemID] and ns.GetItemType(itemID) then
+			table.insert(items, itemID)
+		end
+	end
+	table.sort(items, function(a, b)
+		local kindA, kindB = ns.GetItemType(a), ns.GetItemType(b)
+		if kindA ~= kindB then
+			return kindA < kindB
+		end
+		return a < b
+	end)
+	return items, set
 end
 
 -- 2 for the raid list, 1 for pre-raid, 0 for neither.
@@ -111,18 +173,26 @@ function ns.Refresh()
 	end
 end
 
+local TALENT_EVENTS = {
+	PLAYER_ENTERING_WORLD = true,
+	PLAYER_TALENT_UPDATE = true,
+	ACTIVE_TALENT_GROUP_CHANGED = true,
+	ACTIVE_COMBAT_CONFIG_CHANGED = true,
+	TRAIT_CONFIG_UPDATED = true,
+}
+
 local events = CreateFrame("Frame")
-events:RegisterEvent("PLAYER_ENTERING_WORLD")
-events:RegisterEvent("PLAYER_TALENT_UPDATE")
+for event in pairs(TALENT_EVENTS) do
+	events:RegisterEvent(event)
+end
 events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 events:RegisterEvent("BAG_UPDATE_DELAYED")
 events:RegisterEvent("CURRENCY_DISPLAY_UPDATE")
 events:RegisterEvent("PLAYER_MONEY")
 events:RegisterEvent("UPDATE_FACTION")
 events:SetScript("OnEvent", function(_, event)
-	-- Talents are not known yet while the addon loads.
-	if event == "PLAYER_TALENT_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
-		current = nil
+	if TALENT_EVENTS[event] then
+		own, viewed = nil, nil
 	end
 	ns.Refresh()
 end)

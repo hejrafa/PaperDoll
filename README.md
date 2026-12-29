@@ -2,9 +2,14 @@
 
 Your best gear, where to get it, and whether what just dropped is an upgrade. For World of Warcraft: Forever.
 
-- **A tab in the character window** with the best in slot gear, best enchants and armor sets for your spec, and a checkmark on what you have.
+- **A tab in the character window** with the best in slot gear for PvE and PvP, best enchants and armor sets for your spec, and a checkmark on what you have.
+- **My Set**: star any item to build your own set for each spec. Every item lists other options for its slot, so you can pick what you can really get.
 - **How to get it**: click an item for its boss, vendor, quest or profession, and what PvP gear costs. What you're short of is red.
-- **Tooltips** say whether an item is an upgrade for you.
+- **Tooltips** say whether an item is an upgrade for you, for PvE and for PvP, and where an item is only the best in some places.
+
+## PvP lists
+
+Nobody simulates PvP, so the PvP lists are this addon's own picks by stats, not a simulation. They start from each spec's PvE weights, then count stamina as much as the main stat, hit, expertise and defense half, and the bonuses items have in forests, which all battlegrounds are, and against humanoids, which all players are. One trinket is always the Greater Insignia. Set bonuses and special effects are not counted. The rules are in `pvp_weights` in `tools/generate.py`.
 
 ## Development
 

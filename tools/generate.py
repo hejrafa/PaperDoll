@@ -3,7 +3,7 @@
 
     python3 tools/generate.py /path/to/wowsims-forever
 """
-import collections, json, os, re, subprocess, sys
+import collections, functools, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "Data")
@@ -153,12 +153,104 @@ SET_CLASS = {181: "MAGE", 182: "PRIEST", 183: "WARLOCK", 184: "ROGUE", 185: "DRU
 ARMOR = dict(WARRIOR=4,PALADIN=4,HUNTER=3,ROGUE=2,PRIEST=1,SHAMAN=3,MAGE=1,WARLOCK=1,DRUID=2)
 
 # --- how to get it ----------------------------------------------------------
+# Alterac Valley's and Warsong Gulch's quartermasters ask for a standing that the game files don't put on the item.
+# Vendors: (faction, side). Items: standing and price in copper before any discount (the game's ItemSparse table).
+QUARTERMASTERS = {13216: (730, 1), 13217: (730, 1), 13218: (729, 2), 13219: (729, 2), 14753: (890, 1), 14754: (889, 2)}
+QUARTERMASTER_FACTIONS = {729: "Frostwolf Clan", 730: "Stormpike Guard", 889: "Warsong Outriders", 890: "Silverwing Sentinels"}
+QUARTERMASTER_ITEMS = {
+    19309: (8, 500000), 19311: (8, 500000), 19312: (8, 500000), 19315: (8, 500000), 19321: (8, 795297), 19323: (8, 1564900), 19325: (8, 755555), 21563: (8, 755555),
+    19595: (8, 87549), 21565: (5, 40000), 22651: (8, 165737), 22672: (8, 166347), 22740: (8, 219678), 22749: (8, 211086),
+}
+# Pix Xizzix takes a dungeon currency, as players' addons saw it.
+UNDERMINE_REAL = (3469, "Tarnished Undermine Real")
+def undermine_price(x):
+    return 100 if 272393 <= x <= 272405 or x == 272410 else 75 if 272406 <= x <= 272415 else 50 if 272427 <= x <= 272436 else 125 if 272437 <= x <= 272440 else 0
+# The second dungeon sets (tier 0.5): their vendors have a quest chain that trades in the first set, a few slots at a time.
+DUNGEON_VENDORS = {230317: ("Mokvar, Orgrimmar", 2), 230319: ("Deliana, Ironforge", 1)}
+HAND_INS = {6: "An Earnest Proposition", 7: "Just Compensation", 8: "Just Compensation", 3: "Anthion's Parting Words", 9: "Anthion's Parting Words", 10: "Anthion's Parting Words",
+            1: "Saving the Best for Last", 5: "Saving the Best for Last"}
+BRACERS_FEE = 200000
+HAND_IN_PART = {"An Earnest Proposition": 1, "Just Compensation": 2, "Anthion's Parting Words": 3, "Saving the Best for Last": 4}
+BIND_ON_EQUIP = 2
+def whereabouts(i, drops):
+    """Where a piece to hand in comes from, on one line."""
+    places = [", ".join(t for t in drops[0][1:3] if t)] if len(drops) == 1 else list(dict.fromkeys(r[2] for r in drops))
+    return ", ".join(places + ["Auction House"] * (i.get("bindType") == BIND_ON_EQUIP))
+def dungeon_sources(i):
+    cls = next(c for c, n in CLASS_ID.items() if [n] == i["classAllowlist"])
+    old, = [j for j in db["items"] if SET_CLASS.get(j.get("setId")) == cls and j["phase"] == 1 and j["type"] == i["type"]]
+    drops = [s for s in sources(old) if s[0] == "drop"]
+    rows = [("quest", HAND_INS[i["type"]], who, side, npc, HAND_IN_PART[HAND_INS[i["type"]]]) for npc, (who, side) in DUNGEON_VENDORS.items()]
+    rows.append(("item", old["name"], whereabouts(old, drops), 0, old["id"]))
+    return rows + ([("money", "", "", 0, BRACERS_FEE)] if i["type"] == 6 else [])
+
+# Who hands out a quest's reward, and what it takes. Checked by hand, as the quest's name alone says little.
+# A quest's last number is its part in the dungeon set chain, or CHAIN for the last of any other.
+CHAIN = -1
+def book(x, name): return [("item", name, "Any boss, Dire Maul", 0, x)]
+TIRION, SHARPBEAK = ("Lord Tirion Fordring, Western Plaguelands", 0, 12126, CHAIN), ("Gryphon Master Talonaxe, The Hinterlands", 1, 5636, CHAIN)
+SPIRE = [("quest", "For The Horde!", "Thrall, Orgrimmar", 2, 4949, CHAIN), ("drop", "Warchief Rend Blackhand", "Blackrock Spire", 2, 10429),
+         ("quest", "General Drakkisath's Demise", "Marshal Maxwell, Burning Steppes", 1, 9560, CHAIN), ("drop", "General Drakkisath", "Blackrock Spire", 1, 10363)]
+QUESTS = {
+    10418: [("quest", "Did You Lose This?", "Trenton Lighthammer, Tanaris", 0, 7804, CHAIN), ("craft", "Blacksmithing", "Your own profession")],
+    12543: [("quest", "The Princess's Surprise", "King Magni Bronzebeard, Ironforge", 1, 2784, CHAIN)],
+    12545: [("quest", "The Princess Saved?", "Thrall, Orgrimmar", 2, 4949, CHAIN)],
+    13965: SPIRE, 13968: SPIRE,
+    15411: [("quest", "In Dreams", *TIRION)], 16058: [("quest", "In Dreams", *TIRION)],
+    15805: [("quest", "Kirtonos the Herald", "Eva Sarkhoff, Western Plaguelands", 0, 11216, CHAIN), ("drop", "Kirtonos the Herald", "Scholomance", 0, 10506)],
+    15855: [("quest", "Hidden Treasures", "Pamela Redpath, Eastern Plaguelands", 0, 10926, CHAIN)],
+    15856: [("quest", "Hidden Treasures", "Pamela Redpath, Eastern Plaguelands", 0, 10926, CHAIN)],
+    19024: [("quest", "Arena Grandmaster", "Short John Mithril, Stranglethorn Vale", 0, 14508), ("item", "Arena Master", "Arena Treasure Chest, Stranglethorn Vale", 0, 18706, 12)],
+    19120: [("quest", "Job Opening: Guard Captain of Revantusk Village", "Primal Torntusk, The Hinterlands", 2, 14736)],
+    270225: [("quest", "Job Opening: Guard Captain of Revantusk Village", "Primal Torntusk, The Hinterlands", 2, 14736)],
+    19288: [("quest", "Darkmoon Beast Deck", "Darkmoon Faire", 0, 14847), ("item", "Beasts Deck", "Ace to Eight of Beasts, or Auction House", 0, 19228)],
+    19289: [("quest", "Darkmoon Elementals Deck", "Darkmoon Faire", 0, 14847), ("item", "Elementals Deck", "Ace to Eight of Elementals, or Auction House", 0, 19267)],
+    19426: [("vendor", "Gelvas Grimegate", "Darkmoon Faire", 0, 14828), ("currency", "Darkmoon Prize Ticket", "", 0, 515, 1200)],
+    19491: [("vendor", "Gelvas Grimegate", "Darkmoon Faire", 0, 14828), ("currency", "Darkmoon Prize Ticket", "", 0, 515, 1200)],
+    260216: [("quest", "Blackmaw Reclamation", "Gatekeeper Rageroar, Azshara", 0, 236573), ("drop", "Varrox Bleakhoof", "Blackmaw Hold")],
+    266153: [("quest", "Healer legendary questline", "Noruu, Mount Hyjal", 0, 0, CHAIN), ("item", "Twisted Bough of the World Tree", "Nythus the Dreambound, Hyjal Summit", 0, 266151)],
+    270275: [("quest", "Saving Sharpbeak", *SHARPBEAK)], 270276: [("quest", "Saving Sharpbeak", *SHARPBEAK)],
+    275736: [("quest", "Work Well Done", "Ketharas, Mount Hyjal", 0, 256222)],
+    276754: [("quest", "The Dying Ancients", "Fraxinus, Mount Hyjal", 0, 248366)],
+    276786: [("quest", "The Darkened Glaive", "Maerion Thaelemaches, Mount Hyjal", 0, 0, CHAIN), ("item", "Sonya's Darkened Glaive", "Cache of the Warden, The Barrow Deeps", 0, 269027), ("drop", "Umbrinoth", "The Barrow Deeps")],
+}
+SEAL_BOOKS = {18465: (18356, "Garona: A Study on Stealth and Treachery"), 18466: (18357, "Codex of Defense"), 18467: (18360, "Harnessing Shadows"),
+              18469: (18362, "Holy Bologna: What the Light Won't Tell You"), 18471: (18363, "Frost Shock and You"), 18472: (18359, "The Light and How to Swing It")}
+LOREKEEPERS = {18465: 14383, 18466: 14383}
+QUESTS.update({x: [("quest", name, "Library, Dire Maul", 0, LOREKEEPERS.get(x, 0)), *book(of, name)] for x, (of, name) in SEAL_BOOKS.items()})
+# Vendors of the new factions: who, where, side, npc and what they charge, where it has been seen.
+FACTION_VENDORS = {2799: ("Bryanna Embreeze", "The Barrens", 1, 263569), 2819: ("Nelanna Keeneye", "Winterspring", 0, 266861)}
+FACTION_PRICES = {271948: 111634, 271955: 158959, 271957: 223147, 272099: 102974, 272105: 157161, 272107: 220641, 275981: 200000, 275982: 200000, 275983: 200000,
+                  20044: 88386, 20051: 136513, 20056: 185045}
+
+def refine(i, rows):
+    """What a player still has to know: who sells it, what for, and whether it can be bought from others."""
+    x = i["id"]
+    if x in QUESTS: return QUESTS[x]
+    rows = list(rows)
+    for r in rows:
+        if r[0] == "rep" and r[4] in FACTION_VENDORS and not any(v[0] == "vendor" for v in rows): rows.append(("vendor", *FACTION_VENDORS[r[4]]))
+    if x in FACTION_PRICES and not any(r[0] == "money" for r in rows): rows.append(("money", "", "", 0, FACTION_PRICES[x]))
+    made, sold = any(r[0] == "craft" for r in rows), i.get("bindType") == BIND_ON_EQUIP
+    if made and not sold: rows = [(*r[:2], "Your own profession", *r[3:]) if r[0] == "craft" else r for r in rows]
+    drops = [r for r in rows if r[0] == "drop"]
+    if len(drops) > 3:
+        # More than there is room for: the places will do.
+        rows = [r for r in rows if r[0] != "drop"] + [("drop", "Several enemies", zone, 0, 0) for zone in dict.fromkeys(r[2] for r in drops)]
+    if sold and (made or drops): rows.append(("auction", "Auction House", "", 0, 0))
+    return rows
+
 def q(s): return json.dumps(s, ensure_ascii=False)
 def sources(i):
     out = []
+    if any(s.get("soldBy", {}).get("npcId") in DUNGEON_VENDORS for s in i.get("sources", [])): return dungeon_sources(i)
     def add(kind, title, place="", side=0, npc=0, count=0):
         row = (kind, title or "", place or "", side or 0, npc or 0, count or 0)
         if row[:4] not in [r[:4] for r in out]: out.append(row)
+    standing, price = QUARTERMASTER_ITEMS.get(i.get("id"), (0, 0))
+    for s in i.get("sources", []):
+        faction, side = QUARTERMASTERS.get(s.get("soldBy", {}).get("npcId"), (0, 0))
+        if faction and standing: add("rep", QUARTERMASTER_FACTIONS[faction], REP[standing], side, faction, standing)
     for s in i.get("sources", []):
         (kind, v), = s.items()
         zone = zones.get(v.get("zoneId"), "")
@@ -170,8 +262,11 @@ def sources(i):
         elif kind == "soldBy": add("vendor", v.get("npcName") or npcs.get(v.get("npcId")), zone, v.get("faction"), v.get("npcId"))
         elif kind == "rep": add("rep", factions.get(v["repFactionId"], "Reputation"), REP.get(v.get("repLevel"), ""), v.get("factionId"), v["repFactionId"], v.get("repLevel"))
         elif kind == "pvp": add("pvp", "PvP reward", "", v.get("faction"))
-    gold = pvp["gold"].get(str(i.get("id")))
+    gold = price or pvp["gold"].get(str(i.get("id")))
     if gold: add("money", "", "", 0, gold)
+    if any(r[4] == 227853 for r in out):
+        cost = undermine_price(i["id"])
+        if cost: add("currency", UNDERMINE_REAL[1], "", 0, UNDERMINE_REAL[0], cost)
     # "PvP reward" says nothing next to who hands it out.
     return [r for r in out if r[0] != "pvp"] or out
 
@@ -216,10 +311,12 @@ def pvp_sources():
     for epic, rare in PVP_PAIRS.items():
         seal, name, rank, honor, titles = pvp["seals"][str(items[epic]["type"])]
         if not any(items[epic]["name"].startswith(f"Premier {t} ") for t in titles): problems.append(f"{items[epic]['name']} is not of rank {rank}")
-        out[epic] = [("item", items[rare]["name"], "", 0, rare), ("rank", "", "", 0, rank), ("item", name, ", ".join(out[rare][0][1:3]), 0, seal), ("honor", "", "", 0, honor)]
+        out[epic] = [("item", items[rare]["name"], ", ".join(out[rare][0][1:3]), 0, rare), ("rank", "", "", 0, rank), ("item", name, ", ".join(out[rare][0][1:3]), 0, seal), ("honor", "", "", 0, honor)]
     return out
 PVP_PAIRS = pvp_pairs()
 PVP_SOURCES = pvp_sources()
+for x, who, where, npc in ((274444, "Brave Stonehide", "Orgrimmar", 12793), (274445, "Master Sergeant Biggins", "Stormwind City", 12781)):
+    PVP_SOURCES[x] = [("vendor", who, where, 0, npc), ("rank", "", "", 0, 2), ("honor", "", "", 0, 5250), ("money", "", "", 0, 15000)]
 
 # Sources wowsims has none for, from the items' Wowhead pages.
 EXTRA_SOURCES = {
@@ -232,6 +329,123 @@ def source_row(r):
     r = list(r)
     while len(r) > 4 and not r[-1]: r.pop()
     return "{ " + ", ".join(q(f) if isinstance(f, str) else str(f) for f in r) + " }"
+
+# --- the two sides ----------------------------------------------------------
+SIDES = {}
+def side_of(i):
+    if i["id"] not in SIDES: SIDES[i["id"]] = find_side(i)
+    return SIDES[i["id"]]
+def find_side(i):
+    for side, x in INSIGNIA.items():
+        if i["id"] == x: return side
+    if i.get("factionRestriction"): return i["factionRestriction"]
+    sides = {(lambda v: v.get("faction") or v.get("factionId") or 0)(*s.values()) for s in i.get("sources", []) if s != {"pvp": {}}}
+    return sides.pop() if len(sides) == 1 else 0
+INSIGNIA = {1: 274445, 2: 274444}
+def likeness(i): return tuple(i.get(k) for k in ("type", "armorType", "weaponType", "handType", "quality")) + (json.dumps(i["scalingOptions"]["0"].get("stats"), sort_keys=True),)
+@functools.lru_cache(None)
+def by_likeness():
+    out = collections.defaultdict(list)
+    for j in db["items"]: out[likeness(j)].append(j)
+    return out
+def counterpart(i):
+    """The other side's item with the same slot, type and stats."""
+    if i["id"] in INSIGNIA.values(): return INSIGNIA[1] + INSIGNIA[2] - i["id"]
+    found = [j["id"] for j in by_likeness()[likeness(i)] if j["id"] != i["id"] and side_of(j) == 3 - side_of(i)]
+    return found[0] if len(found) == 1 else None
+
+# --- PvP lists --------------------------------------------------------------
+# No one simulates PvP, so these are the addon's own picks: the best by stats of the gear with a known source,
+# with the spec's weights changed for fighting players.
+SCORE_LUA = open(os.path.join(HERE, "..", "Code", "Score.lua")).read()
+def lua_classes(name):
+    """The addon's own table of what each class can carry: {class: {type: value}}."""
+    body = re.search(r"local %s = \{\n(.*?)\n\}" % name, SCORE_LUA, re.S).group(1)
+    out = {}
+    for cls, row in re.findall(r"(\w+) = \{ ([^}]*) \}", body):
+        parts = [p.strip() for p in row.split(",")]
+        out[cls] = {int(re.match(r"\[(\d+)\]", p).group(1)) if p[0] == "[" else n + 1: int(p.split("=")[-1]) if p[-1].isdigit() else 1 for n, p in enumerate(parts)}
+    return out
+WEAPONS, RANGED = lua_classes("WEAPONS"), lua_classes("RANGED")
+DAGGER, HELD, SHIELD, MAIN_ONLY, OFF_ONLY, TWO_HAND = 2, 5, 7, 1, 3, 4
+
+def pvp_weights(w):
+    w = dict(w)
+    st = lambda *names: max(w.get(STAT[n], 0) for n in names)
+    damage = w.get(STAT["SpellDamage"], 0) + max((w.get(STAT[n], 0) for n in ("ArcaneDamage", "FireDamage", "FrostDamage", "HolyDamage", "NatureDamage", "ShadowDamage")), default=0)
+    # Staying alive is worth as much as the main stat. An item has room for about twice as much healing as stamina.
+    main = max(st("Strength", "Agility"), min(damage, 1.0), 1.5 * w.get(STAT["HealingPower"], 0))
+    w[STAT["Stamina"]] = max(w.get(STAT["Stamina"], 0), main)
+    # Players are of the same level, not three above: it takes about half the hit, and avoiding crits matters little.
+    for name in ("HitRating", "ExpertiseRating", "DefenseRating"):
+        if STAT[name] in w: w[STAT[name]] *= .5
+    # Fights are short.
+    for name in ("MP5", "Spirit"):
+        if STAT[name] in w: w[STAT[name]] *= .7
+    for name in ("Armor", "BonusArmor"): w[STAT[name]] = max(w.get(STAT[name], 0), .02 * main)
+    return w
+
+# All the battlegrounds are forests and players are humanoids, so what an item gives there and against them always counts.
+FOREST, HUMANOID = 1, 6
+def pvp_score(i, w, kind):
+    o = i["scalingOptions"]["0"]
+    total = sum(v * w.get(int(k), 0) for k, v in o.get("stats", {}).items())
+    for area in o.get("areaStats", []):
+        if area["areaType"] == FOREST: total += sum(v * w.get(k, 0) for k, v in enumerate(area["unitStats"].get("stats", [])))
+    for mob in o.get("mobTypeStats", []):
+        if HUMANOID in mob["mobTypes"]: total += sum(v * w.get(k, 0) for k, v in enumerate(mob["unitStats"].get("stats", [])))
+    speed = i.get("weaponSpeed", 0)
+    if kind and speed:
+        dps, (a, b, c) = (o.get("weaponDamageMin", 0) + o.get("weaponDamageMax", 0)) / 2 / speed, kind
+        total += dps * w.get(a, 0) + dps * speed * w.get(b, 0) + (1 / speed if a == 102 else speed) * w.get(c, 0)
+    return total
+
+def horde_sources(i):
+    rows = PVP_SOURCES.get(i["id"]) or [r for r in sources(i) if r[0] != "pvp"]
+    return [r for r in rows if r[3] in (0, 2)]
+
+def pvp_list(cls, name, style, w):
+    """In slot order, as the Horde wears it; twins give the other side's."""
+    def usable(i):
+        kind, allow = i.get("type"), i.get("classAllowlist")
+        if not kind or i["phase"] > 1 or i["quality"] < 2 or i.get("reqLvl", 0) > 60 or i.get("randomSuffixOptions") or allow and CLASS_ID[cls] not in allow: return False
+        if kind == 13:
+            allowed = WEAPONS[cls].get(i.get("weaponType", 0))
+            if not allowed or i.get("handType") == TWO_HAND and allowed < 2: return False
+        elif kind == 14:
+            if i.get("rangedWeaponType", 0) not in RANGED[cls]: return False
+        elif i.get("armorType", 0) > ARMOR[cls]: return False
+        if side_of(i) == 1 or not horde_sources(i): return False
+        return side_of(i) != 2 or counterpart(i) is not None
+    pool = collections.defaultdict(list)
+    for i in db["items"]:
+        if usable(i): pool[i["type"]].append(i)
+    picks, used = [], collections.Counter()
+    def fits(i):
+        c = i.get("limitCategory")
+        return i["id"] not in picks and i["name"] not in {items[x]["name"] for x in picks} and (not c or used[c] < i.get("limitQuantity", 1))
+    def best(kind, weapon=None, test=lambda i: True):
+        found = max((i for i in pool[kind] if test(i) and fits(i)), key=lambda i: (pvp_score(i, w, weapon), i["id"]), default=None)
+        return (pvp_score(found, w, weapon), found) if found else (0, None)
+    def take(i):
+        if i:
+            picks.append(i["id"])
+            if i.get("limitCategory"): used[i["limitCategory"]] += 1
+    for kind in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 11): take(best(kind)[1])
+    picks.append(INSIGNIA[2])
+    take(best(12)[1])
+    MAIN, OFF = (100, 140, 143), (101, 141, 144)
+    held = lambda i: i.get("weaponType") in (HELD, SHIELD)
+    dual = style in ("dual", "dagger") or cls == "HUNTER"
+    two = best(13, MAIN, lambda i: i.get("handType") == TWO_HAND)
+    one = best(13, MAIN, lambda i: i.get("handType") not in (OFF_ONLY, TWO_HAND) and not held(i) and (style != "dagger" or i.get("weaponType") == DAGGER))
+    first = one[1] and one[1]["id"]
+    off = best(13, OFF, lambda i: i["id"] != first and i.get("handType") != TWO_HAND and (
+        i.get("weaponType") == SHIELD if style == "shield" else (not held(i) and i.get("handType") != MAIN_ONLY and (style != "dagger" or i.get("weaponType") == DAGGER)) if dual else held(i)))
+    if style == "2h" or style == "" and two[0] > one[0] + off[0]: take(two[1])
+    else: take(one[1]); take(off[1])
+    take(best(14, (102, 142, 145))[1])
+    return picks
 
 # --- write ------------------------------------------------------------------
 def num(x): return ("%.3f" % x).rstrip("0").rstrip(".")
@@ -252,26 +466,39 @@ for cls, tree, name, raid, pre, weights, style in SPECS:
     raid, pre = [x for x in raid if x in items], [x for x in pre if x in items]
     listed |= set(raid) | set(pre)
     w = weights if isinstance(weights, dict) else sims_weights(*weights)
+    fight = pvp_weights(w)
+    versus = pvp_list(cls, name, style, fight)
+    listed |= set(versus)
     specs.append(f'\t{{ class = "{cls}", tree = {tree}, name = "{name}", style = "{style}",\n\t\traid = {{ {", ".join(map(str, raid))} }},\n\t\tpreraid = {{ {", ".join(map(str, pre))} }},\n'
                  f'\t\tenchants = {{ {", ".join("{ %d, %d }" % (slot, enchant_key(e)) for slot, e in worn)} }},\n'
-                 f'\t\tweights = {{ {", ".join(f"[{k}] = {num(v)}" for k, v in sorted(w.items()))} }} }},\n')
+                 f'\t\tweights = {{ {", ".join(f"[{k}] = {num(v)}" for k, v in sorted(w.items()))} }},\n'
+                 f'\t\tpvp = {{ {", ".join(map(str, versus))} }},\n\t\tpvpWeights = {{ {", ".join(f"[{k}] = {num(v)}" for k, v in sorted(fight.items()))} }} }},\n')
 # One side's gear in a list: the other side's item with the same slot, type and stats.
-def side_of(i):
-    if i.get("factionRestriction"): return i["factionRestriction"]
-    sides = {(lambda v: v.get("faction") or v.get("factionId") or 0)(*s.values()) for s in i.get("sources", [])}
-    return sides.pop() if len(sides) == 1 else 0
 twins = {}
 for x in sorted(listed):
     i, side = items[x], side_of(items[x])
     if not side: continue
-    alike = lambda j: all(j.get(k) == i.get(k) for k in ("type", "armorType", "weaponType", "handType", "quality")) and j["scalingOptions"]["0"].get("stats") == i["scalingOptions"]["0"].get("stats")
-    found = [j["id"] for j in db["items"] if j["id"] != x and side_of(j) == 3 - side and alike(j)]
-    if len(found) != 1: problems.append(f"{i['name']} is for one side only, with {len(found)} counterparts"); continue
-    pair = (x, found[0]) if side == 1 else (found[0], x)
+    other = counterpart(i)
+    if not other: problems.append(f"{i['name']} is for one side only, without a counterpart"); continue
+    pair = (x, other) if side == 1 else (other, x)
     twins[pair[0]] = pair[1]
 listed |= set(twins) | set(twins.values())
 
-write("Specs.lua", "-- Alliance item = its Horde counterpart\nns.Twins = {" + "".join(f" [{a}] = {h}," for a, h in sorted(twins.items())) + " }\n\n" + "ns.Specs = {\n" + "".join(specs) + "}\n")
+# Where an item's stats go up, and by how much.
+AREAS = {1: "in forests", 2: "in the mountains", 3: "in the snow", 4: "in deserts", 5: "in swamps", 6: "in wastelands", 7: "in haunted places", 8: "in caves",
+         9: "near volcanoes", 10: "in cities", 11: "by day", 12: "at night", 13: "in water", 14: "in spring", 15: "in summer", 16: "in autumn", 17: "in winter"}
+CREATURES = {1: "beasts", 2: "demons", 3: "dragonkin", 4: "elementals", 5: "giants", 6: "humanoids", 7: "mechanicals", 8: "undead"}
+places, versus_rows = [], []
+def bonus_row(x, name, unit): return f'\t[{x}] = {{ name = "{name}", stats = {{ {", ".join(f"[{k}] = {num(v)}" for k, v in enumerate(unit["stats"]) if v)} }} }},\n'
+for i in sorted(db["items"], key=lambda i: i["id"]):
+    o = i["scalingOptions"]["0"]
+    areas, mobs = o.get("areaStats", []), o.get("mobTypeStats", [])
+    if not i.get("type"): continue
+    if len(areas) > 1 or any(m["unitStats"] != mobs[0]["unitStats"] for m in mobs): problems.append(f"{i['name']} has more than one bonus of a kind")
+    if areas and areas[0]["unitStats"].get("stats"): places.append(bonus_row(i["id"], AREAS[areas[0]["areaType"]], areas[0]["unitStats"]))
+    if mobs and mobs[0]["unitStats"].get("stats"): versus_rows.append(bonus_row(i["id"], "against " + " and ".join(CREATURES[t] for t in sorted(t for m in mobs for t in m["mobTypes"])), mobs[0]["unitStats"]))
+
+write("Specs.lua", "-- Alliance item = its Horde counterpart\nns.Twins = {" + "".join(f" [{a}] = {h}," for a, h in sorted(twins.items())) + " }\n\n" + "ns.Specs = {\n" + "".join(specs) + "}\n\n-- Stats an item only gives in some places, on top of its own.\nns.Places = {\n" + "".join(places) + "}\n\n-- The same against some creatures.\nns.Creatures = {\n" + "".join(versus_rows) + "}\n")
 
 sets = collections.defaultdict(list)
 for i in db["items"]:
@@ -308,9 +535,15 @@ body, missing = [], []
 for x in sorted(listed):
     src = PVP_SOURCES.get(x) or sources(items[x])
     if items[x]["name"].startswith("Premier ") and x not in PVP_SOURCES: problems.append(f"{items[x]['name']} has no PvP vendor")
-    src = src or EXTRA_SOURCES.get(x, [])
+    src = [(*r, "", 0, 0, 0)[:6] if len(r) == 2 else (*r, 0, 0, 0)[:6] for r in refine(items[x], src or EXTRA_SOURCES.get(x, []))]
+    for side in (1, 2):
+        if sum(r[3] in (0, side) for r in src) > 4: problems.append(f"{items[x]['name']} has more sources than fit")
+    if src and src[0][0] in ("quest", "vendor", "drop") and not src[0][2] and src[0][1] != "World Drop": problems.append(f"{items[x]['name']} does not say where")
+    if any(r[0] == "rep" for r in src) and not (any(r[0] == "vendor" for r in src) and any(r[0] == "money" for r in src)): problems.append(f"{items[x]['name']} lacks a vendor or price for its reputation")
+    if any(r[0] == "vendor" and r[4] in QUARTERMASTERS for r in src) and not any(r[0] == "rep" for r in src): problems.append(f"{items[x]['name']} lacks the standing its vendor asks for")
+    if any(r[0] == "vendor" for r in src) and len(src) == sum(r[0] == "vendor" for r in src): problems.append(f"{items[x]['name']} has a vendor but no price")
     if not src: missing.append((x, items[x]["name"]))
-    body.append(f'\t[{x}] = {{ name = {q(items[x]["name"])}, quality = {items[x]["quality"]}, {", ".join(map(source_row, src[:8]))} }},\n')
+    body.append(f'\t[{x}] = {{ name = {q(items[x]["name"])}, quality = {items[x]["quality"]}, {f"side = {side_of(items[x])}, " if side_of(items[x]) else ""}{", ".join(map(source_row, src[:8]))} }},\n')
 write("Sources.lua", "-- kind, who or what, where, side (0 both, 1 Alliance, 2 Horde), creature, faction, item, honor, copper or rank, how many or what standing\nns.Sources = {\n" + "".join(body) + "}\n")
 
 # What an enchanter casts needs no more than an enchanter; the rest are items of their own.

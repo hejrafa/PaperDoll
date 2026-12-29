@@ -113,10 +113,46 @@ local function CanUse(item)
 	return item.armor <= MAX_ARMOR[ns.CLASS]
 end
 
+-- Whether a bonus always counts for what the spec is doing.
+local function IsAlways(bonus, spec)
+	for _, name in ipairs(spec.always or {}) do
+		if bonus.name:find(name, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function BonusWorth(bonus, spec)
+	local worth = 0
+	for id, value in pairs(bonus.stats) do
+		worth = worth + value * (spec.weights[id] or 0)
+	end
+	return worth
+end
+
+-- What an item can gain on top of its score, in the right place or against the right creature.
+local function MaxBonus(item, spec)
+	local worth = 0
+	for _, bonuses in ipairs({ ns.Places, ns.Creatures }) do
+		local bonus = bonuses[item.id]
+		if bonus and not IsAlways(bonus, spec) then
+			worth = worth + math.max(BonusWorth(bonus, spec), 0)
+		end
+	end
+	return worth
+end
+
 local function Score(item, slot, spec)
 	local weights, total = spec.weights, 0
 	for id, value in pairs(item.stats) do
 		total = total + value * (weights[id] or 0)
+	end
+	for _, bonuses in ipairs({ ns.Places, ns.Creatures }) do
+		local bonus = bonuses[item.id]
+		if bonus and IsAlways(bonus, spec) then
+			total = total + BonusWorth(bonus, spec)
+		end
 	end
 	local own = WEAPON_WEIGHTS[slot]
 	if own and item.speed > 0 then
@@ -136,6 +172,113 @@ function ns.GetItemType(itemID)
 	return item and item.type
 end
 
+-- A bonus this large a share of an item's own worth decides whether it is the best.
+local PLACE_SHARE = 0.2
+ns.MAX_OPTIONS = 30
+
+-- "in forests" for an item that owes its spot in the lists to a bonus it only has there.
+function ns.GetPlace(itemID, spec)
+	local place = ns.Places[itemID]
+	if not place or IsAlways(place, spec) or ns.GetRank(itemID, spec) == 0 then
+		return
+	end
+	local bonus = BonusWorth(place, spec)
+	return bonus > 0 and bonus >= ns.ScoreItem(itemID, spec) * PLACE_SHARE and place.name or nil
+end
+
+local function HasSource(itemID)
+	local side = ns.Sources[itemID].side
+	if side and side ~= ns.Side() then
+		return false
+	end
+	for _, source in ipairs(ns.Sources[itemID]) do
+		if source[4] == 0 or source[4] == ns.Side() then
+			return true
+		end
+	end
+	return false
+end
+
+-- What the spec lives by, as far as its weights tell: 1 for strength and agility, 2 for healing, 3 for spells.
+local function Role(spec)
+	local w = spec.weights
+	local might, healing, spells = math.max(w[0] or 0, w[1] or 0), w[4] or 0, w[5] or 0
+	return might >= healing and might >= spells and 1 or healing > spells and 2 or 3
+end
+
+-- A special effect has no score, but another spec's list can vouch for it.
+local function VouchedBy(itemID, spec)
+	for _, other in ipairs(ns.ClassSpecs) do
+		if other.name ~= spec.name and Role(other) == Role(spec) and ns.GetRank(itemID, other) == 2 then
+			return "for " .. other.name
+		end
+	end
+end
+
+local function IsHeld(item)
+	return item.weapon == WEAPON_OFFHAND or item.weapon == WEAPON_SHIELD
+end
+
+-- Whether one can take the other's place.
+local function SameSlot(item, other, spec)
+	if item.type ~= other.type then
+		return false
+	elseif item.type ~= TYPE_WEAPON then
+		return true
+	end
+	local off = other.hand == HAND_OFF
+	return (item.hand == HAND_TWO) == (other.hand == HAND_TWO) and IsHeld(item) == IsHeld(other) and (IsHeld(item) or item.hand ~= (off and HAND_MAIN or HAND_OFF))
+		and (spec.style ~= "dagger" or item.weapon == WEAPON_DAGGER)
+end
+
+-- What else to wear in an item's slot, but for the best in slot lists: what beats it against some creatures, what
+-- the pre-raid list or another spec's names for its effect, then the best by stats. Also returns what some are best for.
+function ns.GetOptions(itemID, spec)
+	local own, options, order, purpose = GetItem(itemID), {}, {}, {}
+	if not own then
+		return options, purpose
+	end
+	local top, place = ns.ScoreItem(itemID, spec) + MaxBonus(own, spec), ns.Places[itemID]
+	for id in pairs(ns.Sources) do
+		local item = GetItem(id)
+		if item and id ~= itemID and SameSlot(item, own, spec) and ns.GetRank(id, spec) < 2 and CanUse(item) and HasSource(id)
+			and not (place and ns.Places[id] and ns.Places[id].name == place.name) then
+			local score = ns.ScoreItem(id, spec)
+			local against = ns.Creatures[id]
+			local worth = against and not spec.always and score + BonusWorth(against, spec)
+			local vouched = item.effect and VouchedBy(id, spec)
+			if worth and worth > top then
+				order[id], purpose[id] = 300000 + worth, against.name
+			elseif item.effect and ns.GetRank(id, spec) == 1 then
+				order[id] = 200000 + score
+			elseif vouched then
+				order[id], purpose[id] = 100000 + score, vouched
+			elseif score > 0 then
+				order[id] = score
+			end
+			if order[id] then
+				table.insert(options, id)
+			end
+		end
+	end
+	table.sort(options, function(a, b)
+		if order[a] ~= order[b] then
+			return order[a] > order[b]
+		end
+		return a < b
+	end)
+	-- The same item can come in several versions: the best one is enough.
+	local best, seen = {}, {}
+	for _, id in ipairs(options) do
+		local name = ns.Sources[id].name
+		if not seen[name] and #best < ns.MAX_OPTIONS then
+			seen[name] = true
+			table.insert(best, id)
+		end
+	end
+	return best, purpose
+end
+
 local function Worn(slot)
 	local link = GetInventoryItemLink("player", slot)
 	return link and FromLink(link), link
@@ -150,7 +293,15 @@ local function Compare(item, itemScore, worn, wornScore, spec)
 	end
 
 	local rank, wornRank = ns.GetRank(item.id, spec), ns.GetRank(worn.id, spec)
-	if rank ~= wornRank and (rank == 2 or wornRank == 2) then
+	local listed = rank ~= wornRank and (rank == 2 and item or wornRank == 2 and worn)
+	if (not listed or ns.GetPlace(listed.id, spec)) and not item.effect and not worn.effect then
+		-- The better one can change with the place and the creature.
+		local bonus, wornBonus = MaxBonus(item, spec), MaxBonus(worn, spec)
+		if bonus + wornBonus > 0 and itemScore + bonus > wornScore and itemScore < wornScore + wornBonus then
+			return "depends"
+		end
+	end
+	if listed then
 		return rank == 2 and "up" or "down"
 	end
 
@@ -173,7 +324,7 @@ local function Compare(item, itemScore, worn, wornScore, spec)
 	return verdict
 end
 
-local ORDER = { up = 4, same = 3, unclear = 2, down = 1 }
+local ORDER = { up = 5, depends = 4, same = 3, unclear = 2, down = 1 }
 
 local function Better(a, b)
 	return (not a or ORDER[b] > ORDER[a]) and b or a
@@ -187,7 +338,7 @@ local function JudgeWeapon(item, spec)
 		return nil
 	end
 
-	local held = item.weapon == WEAPON_OFFHAND or item.weapon == WEAPON_SHIELD
+	local held = IsHeld(item)
 	if style == "dagger" and item.weapon ~= WEAPON_DAGGER
 		or style == "shield" and (item.hand == HAND_TWO or item.hand == HAND_OFF and item.weapon ~= WEAPON_SHIELD)
 		or style == "dual" and held then
@@ -226,7 +377,7 @@ local function JudgeWeapon(item, spec)
 	return verdict or "down"
 end
 
--- "up", "same", "down" or "unclear"; "worn" for what the player has on; nil when there is nothing to say.
+-- "up", "same", "down", "depends" or "unclear"; "worn" for what the player has on; nil when there is nothing to say.
 function ns.Judge(link, spec)
 	local item, unknownSuffix = FromLink(link)
 	if not item or not CanUse(item) then
