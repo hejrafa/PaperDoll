@@ -1,0 +1,5 @@
+.DS_Store
+.claude/
+.packager/
+.release/
+__pycache__/

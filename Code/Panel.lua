@@ -1,0 +1,564 @@
+local _, ns = ...
+
+local TITLE = "Soulbound"
+local TAB_ICON = "Interface/ICONS/Achievement_Boss_Onyxia"
+local MAX_SOURCES = 4
+-- Sets this far below the player's level are behind them.
+local LEVELS_BEHIND = 12
+-- A set worth less than this share of the class's best, piece for piece, is made for someone else.
+local SET_FIT = 0.45
+
+local PVP_RANK_FACTION = 2800
+local HONOR = Constants.CurrencyConsts.HONOR_CURRENCY_ID
+
+local SOURCE_ICONS = {
+	drop = "Interface/ICONS/INV_Misc_Bone_HumanSkull_01",
+	quest = "Interface/ICONS/INV_Misc_Note_01",
+	vendor = "Interface/ICONS/INV_Misc_Coin_02",
+	money = "Interface/ICONS/INV_Misc_Coin_01",
+	rep = "Interface/ICONS/INV_SideTab_Reputation2_c60",
+}
+local CRAFT_ICONS = {
+	Alchemy = "Interface/ICONS/Trade_Alchemy",
+	Blacksmithing = "Interface/ICONS/Trade_BlackSmithing",
+	Enchanting = "Interface/ICONS/Trade_Engraving",
+	Engineering = "Interface/ICONS/Trade_Engineering",
+	Leatherworking = "Interface/ICONS/Trade_LeatherWorking",
+	Tailoring = "Interface/ICONS/Trade_Tailoring",
+}
+
+local ENCHANT_ICON = "Interface/ICONS/Trade_Engraving"
+local SLOT_NAMES = {
+	[1] = HEADSLOT, [2] = INVTYPE_NECK, [3] = SHOULDERSLOT, [5] = CHESTSLOT, [7] = LEGSSLOT, [8] = FEETSLOT, [9] = WRISTSLOT,
+	[10] = HANDSSLOT, [15] = BACKSLOT, [16] = MAINHANDSLOT, [17] = SECONDARYHANDSLOT, [18] = RANGEDSLOT,
+}
+
+local function SourceIcon(source)
+	local kind, title = source[1], source[2]
+	if kind == "craft" then
+		return CRAFT_ICONS[title] or CRAFT_ICONS.Blacksmithing
+	elseif kind == "item" then
+		return C_Item.GetItemIconByID(source[5])
+	elseif kind == "honor" then
+		local info = C_CurrencyInfo.GetCurrencyInfo(HONOR)
+		return info and info.iconFileID
+	elseif kind == "pvp" or kind == "rank" then
+		return ns.Side() == 1 and "Interface/ICONS/INV_SideTab_Honor_Alliance_c60" or "Interface/ICONS/INV_SideTab_Honor_Horde_c60"
+	end
+	return SOURCE_ICONS[kind]
+end
+
+-- The ways the player's own side has to an item or enchant.
+local function GetSources(entry)
+	local sources = {}
+	for _, source in ipairs(entry.enchant or ns.Sources[entry.itemID] or {}) do
+		if source[4] == 0 or source[4] == ns.Side() then
+			table.insert(sources, source)
+		end
+	end
+	return sources
+end
+
+-- What an enchant goes on and what it does.
+local function EnchantLine(entry)
+	local slot, text = SLOT_NAMES[entry.slot] or "", entry.enchant.text
+	return text ~= "" and slot .. ", " .. text or slot
+end
+
+local function ItemName(itemID, fallback)
+	return C_Item.GetItemInfo(itemID) or fallback
+end
+
+local function RankTitle(rank)
+	return GetText("PVP_RANK_" .. Enum.PvPRanks.Rank_1 + rank - 1 .. "_" .. (ns.Side() == 1 and 1 or 0), UnitSex("player"))
+end
+
+-- What a source asks for, a second line, and whether the player has it.
+local function SourceText(source)
+	local kind, id, count = source[1], source[5], source[6]
+	if kind == "rank" then
+		local info = C_MajorFactions.GetMajorFactionProgressionInfo(PVP_RANK_FACTION)
+		return PVP_RANK_NUMBER:format(id), RankTitle(id), info ~= nil and (info.renownLevel or 0) >= id
+	elseif kind == "honor" then
+		local info = C_CurrencyInfo.GetCurrencyInfo(HONOR)
+		return BreakUpLargeNumbers(id) .. " " .. (info and info.name or "Honor"), "", info ~= nil and info.quantity >= id
+	elseif kind == "money" then
+		-- To the silver: a good name with the vendor's faction changes the rest.
+		return GetMoneyString(math.floor(id / 100 + 0.5) * 100), "", GetMoney() >= id
+	elseif kind == "rep" then
+		local faction = C_Reputation.GetFactionDataByID(id)
+		return source[2], source[3], faction ~= nil and faction.reaction >= (count or 0)
+	elseif kind == "item" then
+		local name = ItemName(id, source[2])
+		return count and count .. " " .. name or name, source[3], (C_Item.GetItemCount(id, true) or 0) >= (count or 1)
+	end
+	return source[2], source[3], true
+end
+
+local function SourceLine(entry)
+	local sources = GetSources(entry)
+	local source = sources[1]
+	if not source then
+		return ""
+	elseif source[1] == "item" then
+		return "Rare piece and " .. PVP_RANK_NUMBER:format(sources[2][5]) .. " seal"
+	end
+	return source[3] ~= "" and source[2] .. ", " .. source[3] or source[2]
+end
+
+-- The client's own name for the item once it has it, in the player's language.
+local function SetEntryName(fontString, entry)
+	if entry.enchant then
+		fontString:SetText(entry.enchant.name)
+		fontString:SetTextColor(GREEN_FONT_COLOR:GetRGB())
+		return
+	end
+	local itemID = entry.itemID
+	local known = ns.Sources[itemID] or {}
+	local name, _, quality = C_Item.GetItemInfo(itemID)
+	fontString:SetText(name or known.name or "")
+	local r, g, b = C_Item.GetItemQualityColor(quality or known.quality or 1)
+	fontString:SetTextColor(r, g, b)
+end
+
+-- The item to show or link: the thing itself, or the kit or arcanum an enchant comes as.
+local function EntryItem(entry)
+	return entry.itemID or entry.enchant.item
+end
+
+local function EntryIcon(entry)
+	local itemID = EntryItem(entry)
+	return itemID and C_Item.GetItemIconByID(itemID) or ENCHANT_ICON
+end
+
+local function OnEntryClick(entry)
+	local itemID = EntryItem(entry)
+	if itemID and IsModifiedClick() then
+		local _, link = C_Item.GetItemInfo(itemID)
+		return link and HandleModifiedItemClick(link)
+	end
+end
+
+local function ShowEntryTooltip(owner, entry)
+	local itemID = EntryItem(entry)
+	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+	if itemID then
+		GameTooltip:SetItemByID(itemID)
+	else
+		GameTooltip:SetSpellByID(entry.enchant.spell)
+	end
+	GameTooltip:Show()
+end
+
+-- One piece per slot: the best one the player has, else the best there is.
+local function SetPieces(set, spec)
+	local bySlot, order = {}, {}
+	for _, itemID in ipairs(set.items) do
+		local kind = ns.GetItemType(itemID)
+		local slot = kind and kind <= 10 and kind or itemID
+		local score = ns.ScoreItem(itemID, spec) + (ns.IsOwned(itemID) and 100000 or 0)
+		if not bySlot[slot] then
+			table.insert(order, slot)
+		end
+		if not bySlot[slot] or score > bySlot[slot].score then
+			bySlot[slot] = { itemID = itemID, score = score }
+		end
+	end
+
+	local pieces = {}
+	for _, slot in ipairs(order) do
+		table.insert(pieces, bySlot[slot].itemID)
+	end
+	return pieces
+end
+
+local function SetWorth(set, spec)
+	local total, pieces = 0, SetPieces(set, spec)
+	for _, itemID in ipairs(pieces) do
+		total = total + ns.ScoreItem(itemID, spec)
+	end
+	return total / #pieces / set.ilvl
+end
+
+function ns.GetSets(spec)
+	-- PvP sets, heavy on stamina, are held against their own kind.
+	local sets, best = {}, {}
+	for _, set in ipairs(ns.Sets) do
+		if set.classes[ns.CLASS] and (set.side == 0 or set.side == ns.Side()) and set.level >= UnitLevel("player") - LEVELS_BEHIND then
+			local worth = SetWorth(set, spec)
+			local kind = set.pvp or 0
+			best[kind] = math.max(best[kind] or 0, worth)
+			table.insert(sets, { set = set, worth = worth })
+		end
+	end
+
+	local fitting = {}
+	for _, entry in ipairs(sets) do
+		if entry.worth >= best[entry.set.pvp or 0] * SET_FIT then
+			table.insert(fitting, { key = entry.set.id, name = entry.set.name, items = SetPieces(entry.set, spec) })
+		end
+	end
+	return fitting
+end
+
+local function OwnSide(items)
+	local own = {}
+	for _, itemID in ipairs(items) do
+		table.insert(own, ns.OwnSideItem(itemID))
+	end
+	return own
+end
+
+SoulboundSectionMixin = {}
+
+function SoulboundSectionMixin:Init(data)
+	self.Name:SetText(data.name)
+end
+
+SoulboundSetMixin = {}
+
+function SoulboundSetMixin:Init(data)
+	self.data = data
+	self.Name:SetText(data.name)
+	if data.owned == data.total then
+		self.Count:SetText(CreateAtlasMarkup("common-icon-checkmark", 14, 14))
+	else
+		self.Count:SetFormattedText("%d/%d", data.owned, data.total)
+	end
+	self.StateIcon:SetAtlas(data.expanded and "common-button-list-minus" or "common-button-list-plus", TextureKitConstants.UseAtlasSize)
+end
+
+function SoulboundSetMixin:OnClick()
+	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	ns.Panel.expanded[self.data.key] = not self.data.expanded
+	ns.Panel:Update()
+end
+
+SoulboundItemMixin = {}
+
+function SoulboundItemMixin:RefreshHighlight()
+	local isSelected = ns.Panel.selected.key == self.data.key
+	local alpha = isSelected and 0.2 or self:IsMouseOver() and 0.1 or 0
+	for _, region in ipairs(self.Highlight) do
+		region:SetAlpha(alpha)
+	end
+end
+
+function SoulboundItemMixin:Init(data)
+	self.data = data
+	-- An enchant's row shows the piece it goes on.
+	self.Icon:SetTexture(data.enchant and GetInventoryItemTexture("player", data.slot) or EntryIcon(data))
+	SetEntryName(self.Name, data)
+	self.Source:SetText(data.enchant and EnchantLine(data) or SourceLine(data))
+	self.Check:SetShown(data.owned)
+	self:RefreshHighlight()
+end
+
+function SoulboundItemMixin:OnClick()
+	if OnEntryClick(self.data) then
+		return
+	end
+	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	ns.Panel:Select(self.data)
+end
+
+function SoulboundItemMixin:OnEnter()
+	self:RefreshHighlight()
+	ShowEntryTooltip(self, self.data)
+end
+
+function SoulboundItemMixin:OnLeave()
+	self:RefreshHighlight()
+	GameTooltip:Hide()
+end
+
+SoulboundDetailButtonMixin = {}
+
+function SoulboundDetailButtonMixin:OnClick()
+	OnEntryClick(ns.Panel.selected)
+end
+
+function SoulboundDetailButtonMixin:OnEnter()
+	ShowEntryTooltip(self, ns.Panel.selected)
+end
+
+-- A creature's portrait in place of a source's icon. The client draws one from a display id,
+-- which an unseen model finds out; until then, or if it can't, the icon stays.
+local FaceMixin = {}
+local displays = {}
+
+function FaceMixin:ShowPortrait()
+	local display = displays[self.npcID]
+	if display then
+		local icon = self:GetParent().Icon
+		SetPortraitTextureFromCreatureDisplayID(icon, display)
+		-- Portraits are round: the middle fills the square.
+		icon:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+	end
+	return display ~= nil
+end
+
+function FaceMixin:OnModelLoaded()
+	local display = self:GetDisplayInfo()
+	if self.npcID and display and display > 0 then
+		displays[self.npcID] = display
+		self:ShowPortrait()
+	end
+end
+
+function FaceMixin:SetSource(texture, npcID)
+	local changed = npcID ~= self.npcID
+	self.npcID = npcID
+	if npcID and self:ShowPortrait() then
+		return
+	end
+	local icon = self:GetParent().Icon
+	icon:SetTexture(texture)
+	icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	if changed then
+		self:ClearModel()
+		if npcID then
+			self:SetCreature(npcID)
+		end
+	end
+end
+
+local function CreateFace(row)
+	local face = Mixin(CreateFrame("PlayerModel", nil, row), FaceMixin)
+	face:SetAllPoints(row.Icon)
+	face:SetAlpha(0)
+	face:SetScript("OnModelLoaded", face.OnModelLoaded)
+	return face
+end
+
+SoulboundDetailMixin = {}
+
+function SoulboundDetailMixin:OnLoad()
+	self.rows = {}
+	for i = 1, MAX_SOURCES do
+		local row = CreateFrame("Frame", nil, self.Sources, "CharacterFrameSidePaneIconRowTemplate")
+		row.layoutIndex = i
+		row.Face = CreateFace(row)
+		self.rows[i] = row
+	end
+end
+
+local function EntryStatus(entry)
+	local done
+	if entry.enchant then
+		done = entry.owned and "Enchanted"
+	elseif entry.owned then
+		done = C_Item.IsEquippedItem(entry.itemID) and "Equipped" or "Collected"
+	else
+		return ns.VerdictText(ns.Judge(entry.itemID, ns.GetSpec()))
+	end
+	return done and CreateAtlasMarkup("common-icon-checkmark", 14, 14) .. " " .. GREEN_FONT_COLOR:WrapTextInColorCode(done)
+end
+
+function SoulboundDetailMixin:SetEntry(entry)
+	SetEntryName(self.Name, entry)
+	self.ItemButton.Icon:SetTexture(EntryIcon(entry))
+	if entry.enchant then
+		self.Slot:SetText(EnchantLine(entry))
+	else
+		local equipLoc = select(4, C_Item.GetItemInfoInstant(entry.itemID))
+		self.Slot:SetText(equipLoc and _G[equipLoc] or "")
+	end
+	self.Status:SetText(EntryStatus(entry) or " ")
+
+	local sources = GetSources(entry)
+	for i, row in ipairs(self.rows) do
+		local source = sources[i]
+		row:SetShown(source ~= nil)
+		if source then
+			row.Face:SetSource(SourceIcon(source), (source[1] == "drop" or source[1] == "vendor") and source[5] or nil)
+			-- As at a vendor's: what the player is short of is red.
+			local title, place, met = SourceText(source)
+			title = (met or entry.owned) and title or RED_FONT_COLOR:WrapTextInColorCode(title)
+			row.Label:SetText(place ~= "" and title .. "\n" .. HIGHLIGHT_FONT_COLOR:WrapTextInColorCode(place) or title)
+			row:SetHeight(math.max(row.IconSlot:GetHeight(), row.Label:GetStringHeight()))
+		end
+	end
+	self.Sources:Layout()
+end
+
+SoulboundFrameMixin = {}
+
+function SoulboundFrameMixin:OnLoad()
+	ns.Panel = self
+	self.expanded = { raid = true }
+
+	local templates = { section = "SoulboundSectionTemplate", set = "SoulboundSetTemplate", item = "SoulboundItemTemplate" }
+	local function Initializer(frame, data)
+		frame:Init(data)
+	end
+	local view = CreateScrollBoxListLinearView(4, 10, 6, 6, 3)
+	view:SetElementFactory(function(factory, data)
+		factory(templates[data.kind], Initializer)
+	end)
+	ScrollUtil.InitScrollBoxListWithScrollBar(self.ScrollBox, self.ScrollBar, view)
+
+	self.SpecDropdown:SetWidth(150)
+	self.SpecDropdown:SetupMenu(function(_, root)
+		for _, spec in ipairs(ns.ClassSpecs) do
+			root:CreateRadio(spec.name, function(choice) return ns.GetSpec() == choice end, ns.SetSpec, spec)
+		end
+	end)
+
+	self:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+	self:SetScript("OnEvent", function(_, _, _, success)
+		if success then
+			self:QueueUpdate()
+		end
+	end)
+	self:SetupTab()
+end
+
+-- Item names arrive one by one the first time: draw once for the lot.
+function SoulboundFrameMixin:QueueUpdate()
+	if self:IsShown() and not self.queued then
+		self.queued = true
+		C_Timer.After(0.2, function()
+			self.queued = false
+			ns.Refresh()
+		end)
+	end
+end
+
+function SoulboundFrameMixin:Update()
+	local spec = ns.GetSpec()
+	if not spec then
+		return
+	end
+	if self.shownSpec ~= spec then
+		self.shownSpec = spec
+		self.SpecDropdown:GenerateMenu()
+	end
+
+	local rows, first, firstMissing = {}, nil, nil
+	local listed = {}
+	local function AddEntries(key, name, entries)
+		local set = { kind = "set", key = key, name = name, expanded = self.expanded[key] or false, owned = 0, total = #entries }
+		table.insert(rows, set)
+		for _, entry in ipairs(entries) do
+			entry.kind = "item"
+			set.owned = set.owned + (entry.owned and 1 or 0)
+			listed[entry.key] = entry
+			first = first or entry
+			firstMissing = firstMissing or (not entry.owned and entry or nil)
+			if set.expanded then
+				table.insert(rows, entry)
+			end
+		end
+	end
+
+	local function AddSet(key, name, items)
+		local entries = {}
+		for _, itemID in ipairs(items) do
+			table.insert(entries, { key = itemID, itemID = itemID, owned = ns.IsOwned(itemID) })
+		end
+		AddEntries(key, name, entries)
+	end
+
+	local enchants = {}
+	for _, pair in ipairs(spec.enchants) do
+		local slot, enchant = pair[1], ns.Enchants[pair[2]]
+		table.insert(enchants, { key = "enchant" .. slot, enchant = enchant, slot = slot, owned = ns.HasEnchant(slot, enchant) or false })
+	end
+
+	AddSet("raid", ns.RankNames[2], OwnSide(spec.raid))
+	AddSet("preraid", ns.RankNames[1], OwnSide(spec.preraid))
+	AddEntries("enchants", "Best Enchants", enchants)
+	table.insert(rows, { kind = "section", name = "Armor Sets" })
+	for _, set in ipairs(ns.GetSets(spec)) do
+		AddSet(set.key, set.name, set.items)
+	end
+
+	self.selected = self.selected and listed[self.selected.key] or firstMissing or first
+	self.ScrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
+	self.Detail:SetEntry(self.selected)
+end
+
+function SoulboundFrameMixin:Select(entry)
+	self.selected = entry
+	self.ScrollBox:ForEachFrame(function(frame, data)
+		if data.kind == "item" then
+			frame:RefreshHighlight()
+		end
+	end)
+	self.Detail:SetEntry(entry)
+end
+
+-- The tab stands outside Blizzard's own lists (CHARACTERFRAME_SUBFRAMES, ModeTabs.Tabs), which would taint the
+-- character frame. It follows them through hooks instead.
+function SoulboundFrameMixin:SetupTab()
+	local tab = CreateFrame("Frame", "SoulboundCharacterTab", CharacterFrame.ModeTabs, "LargeSideTabButtonTemplate")
+	tab.tooltipText = TITLE
+	tab.Icon:SetTexture(TAB_ICON)
+	tab:SetFillToInterior(true)
+	tab:SetChecked(false)
+	tab:SetCustomOnMouseUpHandler(function(_, button, upInside)
+		if button == "LeftButton" and upInside then
+			self:Open()
+		end
+	end)
+	self.Tab = tab
+
+	hooksecurefunc(CharacterFrame, "UpdateTabLayout", function() self:PlaceTab() end)
+	hooksecurefunc(CharacterFrame, "ShowSubFrame", function() self:Hide() end)
+	hooksecurefunc(CharacterFrame, "RefreshDisplay", function() self:Decorate() end)
+	hooksecurefunc(CharacterFrame, "RefreshRightPane", function() self:Decorate() end)
+	hooksecurefunc(CharacterFrame, "UpdateTitle", function() self:DecorateTitle() end)
+	hooksecurefunc(CharacterFrame, "UpdatePortrait", function() self:DecoratePortrait() end)
+	self:PlaceTab()
+end
+
+function SoulboundFrameMixin:PlaceTab()
+	local last
+	for _, tab in ipairs(CharacterFrame.ModeTabs.Tabs) do
+		last = tab:IsShown() and tab or last
+	end
+	self.Tab:ClearAllPoints()
+	self.Tab:SetPoint("TOPLEFT", last or CharacterFrame.ModeTabs, last and "BOTTOMLEFT" or "TOPLEFT", 0, last and -2 or 0)
+end
+
+function SoulboundFrameMixin:Open()
+	if self:IsShown() then
+		return
+	end
+	self:Show()
+	for _, name in ipairs(CHARACTERFRAME_SUBFRAMES) do
+		local frame = _G[name]
+		if frame and frame:IsShown() then
+			frame:Hide()
+		end
+	end
+	self:Decorate()
+	self:DecorateTitle()
+	self:DecoratePortrait()
+end
+
+function SoulboundFrameMixin:Decorate()
+	local open = self:IsShown()
+	self.Tab:SetChecked(open)
+	if open then
+		for _, tab in ipairs(CharacterFrame.ModeTabs.Tabs) do
+			tab:SetChecked(false)
+		end
+		CharacterFrame.RightPaneHost.StoneBg:Hide()
+		self.Detail:SetShown(not CharacterFrame:IsRightPaneCollapsed())
+	end
+end
+
+function SoulboundFrameMixin:DecorateTitle()
+	if self:IsShown() then
+		CharacterFrame:SetTitleColor(NORMAL_FONT_COLOR)
+		CharacterFrame:SetTitle(TITLE)
+	end
+end
+
+function SoulboundFrameMixin:DecoratePortrait()
+	if self:IsShown() then
+		SetPortraitTexture(CharacterFrame:GetPortrait(), "player")
+	end
+end

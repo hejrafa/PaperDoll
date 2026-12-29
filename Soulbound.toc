@@ -1,0 +1,20 @@
+## Interface: 16001
+## Title: Soulbound
+## Notes: Your best in slot gear, where to get it, and whether an item is an upgrade.
+## Author: Rafael Polutta
+## Version: 0.1.0
+## IconTexture: Interface\Icons\Achievement_Boss_Onyxia
+## LoadSavedVariablesFirst: 1
+## SavedVariablesPerCharacter: SoulboundCharDB
+## X-Data: wowsims (MIT) and Wowhead's WoW: Forever guides
+
+Data\Specs.lua
+Data\Sets.lua
+Data\Sources.lua
+Data\Items.lua
+Data\Enchants.lua
+
+Code\Core.lua
+Code\Score.lua
+Code\Tooltip.lua
+Code\Panel.xml

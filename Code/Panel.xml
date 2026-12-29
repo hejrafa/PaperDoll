@@ -1,0 +1,270 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/
+..\..\Blizzard_SharedXML\UI.xsd">
+	<Script file="Panel.lua"/>
+
+	<Frame name="SoulboundSectionTemplate" mixin="SoulboundSectionMixin" virtual="true">
+		<Size y="44"/>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture atlas="UI-Character-Info-Title" useAtlasSize="true">
+					<Anchors>
+						<Anchor point="CENTER" y="-2"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="ARTWORK">
+				<FontString parentKey="Name" inherits="GameFontHighlight">
+					<Anchors>
+						<Anchor point="CENTER" y="-1"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+	</Frame>
+
+	<Button name="SoulboundSetTemplate" mixin="SoulboundSetMixin" virtual="true">
+		<Size y="28"/>
+		<Layers>
+			<Layer level="BACKGROUND">
+				<Texture atlas="common-button-list-collapseExpand" useAtlasSize="true"/>
+			</Layer>
+			<Layer level="HIGHLIGHT">
+				<Texture atlas="common-button-list-collapseExpand" alphaMode="ADD" alpha="0.3" useAtlasSize="true"/>
+			</Layer>
+			<Layer level="BORDER">
+				<Texture parentKey="StateIcon" useAtlasSize="true">
+					<Anchors>
+						<Anchor point="RIGHT" x="-8" y="-1"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="OVERLAY">
+				<FontString parentKey="Count" inherits="GameFontHighlightSmall" justifyH="RIGHT">
+					<Anchors>
+						<Anchor point="RIGHT" x="-34"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Name" inherits="GameFontNormalLeft" wordwrap="false">
+					<Size y="15"/>
+					<Anchors>
+						<Anchor point="LEFT" x="10"/>
+						<Anchor point="RIGHT" relativeKey="$parent.Count" relativePoint="LEFT" x="-8"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnClick method="OnClick"/>
+		</Scripts>
+	</Button>
+
+	<Button name="SoulboundItemTemplate" mixin="SoulboundItemMixin" virtual="true">
+		<Size y="44"/>
+		<Layers>
+			<!-- The highlight of Blizzard's ReputationEntryTemplate, under everything else. -->
+			<Layer level="BACKGROUND" textureSubLevel="-8">
+				<Texture parentKey="Left" atlas="charactercreate-customize-dropdown-linemouseover-side" parentArray="Highlight" alpha="0">
+					<Size x="6"/>
+					<Anchors>
+						<Anchor point="TOPLEFT"/>
+						<Anchor point="BOTTOMLEFT"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="Right" atlas="charactercreate-customize-dropdown-linemouseover-side" parentArray="Highlight" alpha="0">
+					<Size x="6"/>
+					<TexCoords left="1" right="0" top="0" bottom="1"/>
+					<Anchors>
+						<Anchor point="TOPRIGHT"/>
+						<Anchor point="BOTTOMRIGHT"/>
+					</Anchors>
+				</Texture>
+				<Texture parentKey="Middle" atlas="charactercreate-customize-dropdown-linemouseover-middle" parentArray="Highlight" alpha="0">
+					<Anchors>
+						<Anchor point="TOPLEFT" relativeKey="$parent.Left" relativePoint="TOPRIGHT"/>
+						<Anchor point="BOTTOMRIGHT" relativeKey="$parent.Right" relativePoint="BOTTOMLEFT"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="BACKGROUND">
+				<Texture parentKey="IconSlot" atlas="UI-Character-Info-GearSlot" useAtlasSize="true">
+					<Anchors>
+						<Anchor point="CENTER" relativePoint="LEFT" x="28"/>
+					</Anchors>
+				</Texture>
+			</Layer>
+			<Layer level="ARTWORK">
+				<Texture parentKey="Icon">
+					<Size x="32" y="32"/>
+					<Anchors>
+						<Anchor point="CENTER" relativeKey="$parent.IconSlot"/>
+					</Anchors>
+					<TexCoords left="0.07" right="0.93" top="0.07" bottom="0.93"/>
+				</Texture>
+				<Texture parentKey="Check" atlas="common-icon-checkmark" hidden="true">
+					<Size x="16" y="16"/>
+					<Anchors>
+						<Anchor point="RIGHT" x="-12"/>
+					</Anchors>
+				</Texture>
+				<FontString parentKey="Name" inherits="GameFontHighlight" justifyH="LEFT" wordwrap="false">
+					<Anchors>
+						<Anchor point="BOTTOMLEFT" relativePoint="LEFT" x="56" y="1"/>
+						<Anchor point="RIGHT" x="-34"/>
+					</Anchors>
+				</FontString>
+				<FontString parentKey="Source" inherits="GameFontDisableSmall" justifyH="LEFT" wordwrap="false">
+					<Anchors>
+						<Anchor point="TOPLEFT" relativePoint="LEFT" x="56" y="-3"/>
+						<Anchor point="RIGHT" x="-34"/>
+					</Anchors>
+				</FontString>
+			</Layer>
+		</Layers>
+		<Scripts>
+			<OnClick method="OnClick"/>
+			<OnEnter method="OnEnter"/>
+			<OnLeave method="OnLeave"/>
+		</Scripts>
+	</Button>
+
+	<!-- Laid out as Blizzard's own Reputation and Skills tabs. -->
+	<Frame name="SoulboundFrame" parent="CharacterFrame" setAllPoints="true" enableMouse="true" useParentLevel="true" hidden="true" mixin="SoulboundFrameMixin">
+		<Frames>
+			<!-- Above the left pane, whose background would hide the dropdown's. -->
+			<DropdownButton parentKey="SpecDropdown" inherits="WowStyle1DropdownTemplate" frameStrata="HIGH">
+				<Anchors>
+					<!-- Where the character sheet has the player's level and class. -->
+					<Anchor point="CENTER" relativeTo="CharacterFrameLeftPaneHost" relativePoint="TOP" y="-20"/>
+				</Anchors>
+			</DropdownButton>
+
+			<Frame parentKey="ScrollBox" inherits="WowScrollBoxList" frameStrata="HIGH">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="CharacterFrameLeftPaneHost" x="10" y="-40"/>
+					<Anchor point="BOTTOMRIGHT" relativeTo="CharacterFrameLeftPaneHost" x="-25" y="15"/>
+				</Anchors>
+				<Frames>
+					<Frame frameLevel="6">
+						<Size x="1" y="1"/>
+						<Anchors>
+							<Anchor point="TOP"/>
+						</Anchors>
+						<Layers>
+							<Layer level="OVERLAY">
+								<Texture atlas="UI-Character-Info-ScrollLine-Long" useAtlasSize="true">
+									<Anchors>
+										<Anchor point="CENTER"/>
+									</Anchors>
+								</Texture>
+							</Layer>
+						</Layers>
+					</Frame>
+					<Frame frameLevel="6">
+						<Size x="1" y="1"/>
+						<Anchors>
+							<Anchor point="BOTTOM"/>
+						</Anchors>
+						<Layers>
+							<Layer level="OVERLAY">
+								<Texture atlas="UI-Character-Info-ScrollLine-Long" useAtlasSize="true">
+									<Anchors>
+										<Anchor point="CENTER"/>
+									</Anchors>
+								</Texture>
+							</Layer>
+						</Layers>
+					</Frame>
+				</Frames>
+			</Frame>
+			<EventFrame parentKey="ScrollBar" inherits="MinimalScrollBar" frameStrata="HIGH">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeKey="$parent.ScrollBox" relativePoint="TOPRIGHT" x="5" y="-2"/>
+					<Anchor point="BOTTOMLEFT" relativeKey="$parent.ScrollBox" relativePoint="BOTTOMRIGHT" x="5" y="4"/>
+				</Anchors>
+			</EventFrame>
+
+			<Frame parentKey="Detail" frameStrata="HIGH" mixin="SoulboundDetailMixin">
+				<Anchors>
+					<Anchor point="TOPLEFT" relativeTo="CharacterFrameRightPaneHost" x="16" y="-14"/>
+					<Anchor point="BOTTOMRIGHT" relativeTo="CharacterFrameRightPaneHost" x="-12" y="14"/>
+				</Anchors>
+				<Layers>
+					<Layer level="ARTWORK">
+						<FontString parentKey="Name" inherits="GameFontNormalMed3" justifyH="CENTER">
+							<Size x="195" y="0"/>
+							<Anchors>
+								<Anchor point="TOP" y="-60"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="Slot" inherits="GameFontHighlight" justifyH="CENTER">
+							<Size x="195" y="0"/>
+							<Anchors>
+								<Anchor point="TOP" relativeKey="$parent.Name" relativePoint="BOTTOM" y="-3"/>
+							</Anchors>
+						</FontString>
+						<FontString parentKey="Status" inherits="GameFontNormal" justifyH="CENTER">
+							<Size x="195" y="0"/>
+							<Anchors>
+								<Anchor point="TOP" relativeKey="$parent.Slot" relativePoint="BOTTOM" y="-8"/>
+							</Anchors>
+						</FontString>
+					</Layer>
+					<Layer level="BORDER">
+						<Texture parentKey="Divider" atlas="UI-Character-Info-ScrollLine" useAtlasSize="true">
+							<Anchors>
+								<Anchor point="TOP" relativeKey="$parent.Status" relativePoint="BOTTOM" y="-8"/>
+							</Anchors>
+						</Texture>
+					</Layer>
+				</Layers>
+				<Frames>
+					<Button parentKey="ItemButton" mixin="SoulboundDetailButtonMixin">
+						<Size x="40" y="40"/>
+						<Anchors>
+							<Anchor point="TOP" y="-10"/>
+						</Anchors>
+						<Layers>
+							<Layer level="BACKGROUND">
+								<Texture atlas="UI-Character-Info-GearSlot" useAtlasSize="true">
+									<Anchors>
+										<Anchor point="CENTER"/>
+									</Anchors>
+								</Texture>
+							</Layer>
+							<Layer level="ARTWORK">
+								<Texture parentKey="Icon">
+									<Size x="32" y="32"/>
+									<Anchors>
+										<Anchor point="CENTER"/>
+									</Anchors>
+									<TexCoords left="0.07" right="0.93" top="0.07" bottom="0.93"/>
+								</Texture>
+							</Layer>
+						</Layers>
+						<Scripts>
+							<OnClick method="OnClick"/>
+							<OnEnter method="OnEnter"/>
+							<OnLeave function="GameTooltip_Hide"/>
+						</Scripts>
+					</Button>
+					<Frame parentKey="Sources" inherits="VerticalLayoutFrame">
+						<KeyValues>
+							<KeyValue key="spacing" value="4" type="number"/>
+							<KeyValue key="fixedWidth" value="195" type="number"/>
+						</KeyValues>
+						<Anchors>
+							<Anchor point="TOP" relativeKey="$parent.Divider" relativePoint="BOTTOM" y="-6"/>
+						</Anchors>
+					</Frame>
+				</Frames>
+				<Scripts>
+					<OnLoad method="OnLoad"/>
+				</Scripts>
+			</Frame>
+		</Frames>
+		<Scripts>
+			<OnLoad method="OnLoad"/>
+			<OnShow method="Update"/>
+		</Scripts>
+	</Frame>
+</Ui>
