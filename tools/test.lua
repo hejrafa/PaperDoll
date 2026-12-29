@@ -354,6 +354,16 @@ do
 	local bonuses = ns.SetBonuses[41]; ns.SetBonuses[41] = nil
 	gear[16], gear[17] = CHARGE, TOOTH; check("only for the bonus", ns.Judge(GUARDIAN, spec), "down")
 	ns.SetBonuses[41] = bonuses
+	-- The order of the options counts them as well.
+	local function Place(of, id) for i, x in ipairs((ns.GetOptions(of, spec))) do if x == id then return i end end return 999 end
+	local CLAW = 18202
+	gear[16], gear[17] = CHARGE, TOOTH; local with = Place(CLAW, GUARDIAN)
+	gear[16] = TOOTH; local without = Place(CLAW, GUARDIAN)
+	if os.getenv("SHOW") then print("guardian", with, without) end
+	check("guardian is higher with its twin", with < without, true)
+	gear[17] = GUARDIAN; with = Place(TOOTH, CHARGE); gear[17] = TOOTH; without = Place(TOOTH, CHARGE)
+	if os.getenv("SHOW") then print("charge", with, without) end
+	check("so is the charge", with < without, true)
 end
 
 -- Runners-up, and a set of two weapons for who can wield both.

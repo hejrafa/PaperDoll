@@ -232,54 +232,6 @@ local function SameSlot(item, other, spec)
 		and (spec.style ~= "dagger" or item.weapon == WEAPON_DAGGER)
 end
 
--- What else to wear in an item's slot, but for the best in slot lists: the pre-raid list's, what beats it
--- against some creatures, what another spec's list names for its effect, then the best by stats. Also returns what some are best for.
-function ns.GetOptions(itemID, spec)
-	local own, options, order, purpose = GetItem(itemID), {}, {}, {}
-	if not own then
-		return options, purpose
-	end
-	local top, place = ns.ScoreItem(itemID, spec) + MaxBonus(own, spec), ns.Places[itemID]
-	for id in pairs(ns.Sources) do
-		local item = GetItem(id)
-		if item and id ~= itemID and SameSlot(item, own, spec) and ns.GetRank(id, spec) < 2 and CanUse(item) and HasSource(id)
-			and not (place and ns.Places[id] and ns.Places[id].name == place.name) then
-			local score = ns.ScoreItem(id, spec)
-			local against = ns.Creatures[id]
-			local worth = against and not spec.always and score + BonusWorth(against, spec)
-			local vouched = item.effect and VouchedBy(id, spec)
-			if ns.GetRank(id, spec) == 1 then
-				order[id] = 300000 + score
-			elseif worth and worth > top then
-				order[id], purpose[id] = 200000 + worth, against.name
-			elseif vouched then
-				order[id], purpose[id] = 100000 + score, vouched
-			elseif score > 0 then
-				order[id] = score
-			end
-			if order[id] then
-				table.insert(options, id)
-			end
-		end
-	end
-	table.sort(options, function(a, b)
-		if order[a] ~= order[b] then
-			return order[a] > order[b]
-		end
-		return a < b
-	end)
-	-- The same item can come in several versions: the best one is enough.
-	local best, seen = {}, {}
-	for _, id in ipairs(options) do
-		local name = ns.Sources[id].name
-		if not seen[name] and #best < ns.MAX_OPTIONS then
-			seen[name] = true
-			table.insert(best, id)
-		end
-	end
-	return best, purpose
-end
-
 local function Worn(slot)
 	local link = GetInventoryItemLink("player", slot)
 	return link and FromLink(link), link
@@ -328,6 +280,75 @@ local function SetGain(item, slot, spec, emptied)
 		gain = gain - SetBonusWorth(setID, pieces, spec)
 	end
 	return gain
+end
+
+-- The most an item can do for the set bonuses in the place of another: rings, trinkets and one-handers have two slots to go in.
+local function BestSetGain(item, other, spec)
+	if item.type ~= TYPE_WEAPON then
+		local best
+		for _, slot in ipairs(SLOTS[item.type] or {}) do
+			best = math.max(best or -math.huge, SetGain(item, slot, spec))
+		end
+		return best or 0
+	elseif item.hand == HAND_TWO then
+		return SetGain(item, SLOT_MAIN, spec, SLOT_OFF)
+	elseif IsHeld(item) or item.hand == HAND_OFF or other.hand == HAND_OFF then
+		return SetGain(item, SLOT_OFF, spec)
+	end
+	local gain = SetGain(item, SLOT_MAIN, spec)
+	if item.hand ~= HAND_MAIN and other.hand ~= HAND_MAIN and (spec.style == "dual" or spec.style == "dagger") then
+		gain = math.max(gain, SetGain(item, SLOT_OFF, spec))
+	end
+	return gain
+end
+
+-- What else to wear in an item's slot, but for the best in slot lists: the pre-raid list's, what beats it
+-- against some creatures, what another spec's list names for its effect, then the best by stats and set bonuses. Also returns what some are best for.
+function ns.GetOptions(itemID, spec)
+	local own, options, order, purpose = GetItem(itemID), {}, {}, {}
+	if not own then
+		return options, purpose
+	end
+	local top, place = ns.ScoreItem(itemID, spec) + BestSetGain(own, own, spec) + MaxBonus(own, spec), ns.Places[itemID]
+	for id in pairs(ns.Sources) do
+		local item = GetItem(id)
+		if item and id ~= itemID and SameSlot(item, own, spec) and ns.GetRank(id, spec) < 2 and CanUse(item) and HasSource(id)
+			and not (place and ns.Places[id] and ns.Places[id].name == place.name) then
+			local stats = ns.ScoreItem(id, spec)
+			local score = stats + BestSetGain(item, own, spec)
+			local against = ns.Creatures[id]
+			local worth = against and not spec.always and score + BonusWorth(against, spec)
+			local vouched = item.effect and VouchedBy(id, spec)
+			if ns.GetRank(id, spec) == 1 then
+				order[id] = 300000 + score
+			elseif worth and worth > top then
+				order[id], purpose[id] = 200000 + worth, against.name
+			elseif vouched then
+				order[id], purpose[id] = 100000 + score, vouched
+			elseif stats > 0 then
+				order[id] = score
+			end
+			if order[id] then
+				table.insert(options, id)
+			end
+		end
+	end
+	table.sort(options, function(a, b)
+		if order[a] ~= order[b] then
+			return order[a] > order[b]
+		end
+		return a < b
+	end)
+	-- The same item can come in several versions: the best one is enough.
+	local best, seen = {}, {}
+	for _, id in ipairs(options) do
+		local name = ns.Sources[id].name
+		if not seen[name] and #best < ns.MAX_OPTIONS then
+			seen[name] = true
+			table.insert(best, id)
+		end
+	end
+	return best, purpose
 end
 
 local MARGIN = 0.02
