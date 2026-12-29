@@ -63,7 +63,9 @@ end
 local own, viewed
 
 -- Two specs can share a tree, a druid's bear and cat: then the one last picked.
+-- That one also stands in while the talents can't be read.
 local function OwnSpec()
+	local last
 	if not own then
 		local tree = TalentTree()
 		local chosen = PaperDollGearCharDB and PaperDollGearCharDB.spec
@@ -71,9 +73,12 @@ local function OwnSpec()
 			if spec.tree == tree and (not own or spec.name == chosen) then
 				own = spec
 			end
+			if spec.name == chosen then
+				last = spec
+			end
 		end
 	end
-	return own or ns.ClassSpecs[1]
+	return own or last or ns.ClassSpecs[1]
 end
 
 function ns.GetSpec()
@@ -97,8 +102,8 @@ function ns.ResetSpec()
 end
 
 -- The player's own picks, for each spec: item = "pve" or "pvp", whichever list it was picked from.
-local function MySet(create)
-	local name = ns.GetSpec().name
+local function MySet(spec, create)
+	local name = (spec or ns.GetSpec()).name
 	if create then
 		PaperDollGearCharDB = PaperDollGearCharDB or {}
 		PaperDollGearCharDB.sets = PaperDollGearCharDB.sets or {}
@@ -107,19 +112,20 @@ local function MySet(create)
 	return PaperDollGearCharDB and PaperDollGearCharDB.sets and PaperDollGearCharDB.sets[name] or {}
 end
 
-function ns.InMySet(itemID)
-	return MySet()[itemID] ~= nil
+function ns.InMySet(itemID, spec)
+	return MySet(spec)[itemID] ~= nil
 end
 
 function ns.ToggleMySet(itemID, spec)
-	local set = MySet(true)
-	set[itemID] = not set[itemID] and (spec == ns.GetSpec().versus and "pvp" or "pve") or nil
+	local set = MySet(spec, true)
+	-- Only the lists against players have no such list of their own.
+	set[itemID] = not set[itemID] and (spec and not spec.versus and "pvp" or "pve") or nil
 	ns.Refresh()
 end
 
 -- In slot order.
-function ns.GetMySet()
-	local set, items = MySet(), {}
+function ns.GetMySet(spec)
+	local set, items = MySet(spec), {}
 	for itemID in pairs(set) do
 		if ns.Sources[itemID] and ns.GetItemType(itemID) then
 			table.insert(items, itemID)

@@ -339,7 +339,18 @@ do
 	for _, row in ipairs(panel.ScrollBox.data) do if row.key == "my274444" then check("kept as PvP", row.spec, ns.GetSpec().versus) end end
 	env.GameTooltip.lines = {}; env.shownLink = "|Hitem:11815::::|h"; env.tooltipCall(env.GameTooltip, { id = HOJ }); check("tooltip", env.GameTooltip.lines[1], "* In My Set | Subtlety")
 	local saved = env.PaperDollGearCharDB.sets.Subtlety; check("saved", saved[HOJ], "pve")
-	ns.SetSpec(ns.ClassSpecs[2]); check("each spec its own", Names()[1], "PvE Best in Slot"); ns.ResetSpec(); panel:Update(); check("and back", Names()[1], "My Set")
+	ns.SetSpec(ns.ClassSpecs[2]); check("other spec's set in sight", Names()[1], "My Set (Subtlety)")
+	check("current spec's own is empty", #ns.GetMySet(), 0)
+	-- Its star works on the set it belongs to.
+	for _, row in ipairs(panel.ScrollBox.data) do if row.kind == "set" and row.name == "My Set (Subtlety)" then row.expanded = true; panel.expanded[row.key] = true end end
+	panel:Update(); local theirs; for _, row in ipairs(panel.ScrollBox.data) do if row.key == "mySubtlety" .. HOJ then theirs = row end end
+	check("other set opens", theirs and theirs.spec.name, "Subtlety"); panel:Select(theirs); check("its star is on", star.atlas, "auctionhouse-icon-favorite")
+	star:OnClick(); check("removed there", saved[HOJ], nil); saved[HOJ] = "pve"; check("not added here", env.PaperDollGearCharDB.sets.Combat, nil)
+	-- The talents can't be read: the spec last picked, with its set.
+	ns.ResetSpec(); env.PaperDollGearCharDB.spec, env.config = "Subtlety", nil
+	for _, frame in ipairs(env.created) do if frame.scripts.OnEvent then frame.scripts.OnEvent(frame, "PLAYER_TALENT_UPDATE") end end
+	check("unread talents", ns.GetSpec().name, "Subtlety"); panel:Update(); check("set without talents", Names()[1], "My Set")
+	env.config = 70; env.PaperDollGearCharDB.spec = nil; ns.ResetSpec(); panel:Update(); check("and back", Names()[1], "My Set")
 	panel:Select({ kind = "item", key = "my" .. CAP, itemID = CAP, spec = ns.GetSpec() }); star:OnClick()
 	check("removed", Mine(), HOJ .. ",274444"); check("stays in view", panel.selected.itemID, CAP)
 	panel:Select({ kind = "item", key = "enchant1", enchant = ns.Enchants[1249059], slot = 2 }); check("no star for enchants", star:IsShown(), false)

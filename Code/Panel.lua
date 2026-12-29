@@ -502,7 +502,7 @@ function PaperDollGearDetailMixin:RefreshStar()
 	local entry = self.entry
 	self.Star:SetShown(entry.itemID ~= nil)
 	if entry.itemID then
-		local atlas = ns.InMySet(entry.itemID) and "auctionhouse-icon-favorite" or "auctionhouse-icon-favorite-off"
+		local atlas = ns.InMySet(entry.itemID, entry.spec) and "auctionhouse-icon-favorite" or "auctionhouse-icon-favorite-off"
 		self.Star:SetNormalAtlas(atlas)
 		self.Star:SetHighlightAtlas(atlas)
 	end
@@ -521,7 +521,7 @@ end
 
 function PaperDollGearStarMixin:OnEnter()
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:SetText(ns.InMySet(ns.Panel.selected.itemID) and "Remove from My Set" or "Add to My Set")
+	GameTooltip:SetText(ns.InMySet(ns.Panel.selected.itemID, ns.Panel.selected.spec) and "Remove from My Set" or "Add to My Set")
 	GameTooltip:Show()
 end
 
@@ -666,13 +666,22 @@ function PaperDollGearFrameMixin:Update()
 		table.insert(enchants, { key = "enchant" .. slot, enchant = enchant, slot = slot, owned = ns.HasEnchant(slot, enchant) or false })
 	end
 
-	local mine, chosenFor = ns.GetMySet()
-	if #mine > 0 then
-		local entries = {}
-		for _, itemID in ipairs(mine) do
-			table.insert(entries, { key = "my" .. itemID, itemID = itemID, spec = chosenFor[itemID] == "pvp" and spec.versus or spec, owned = ns.IsOwned(itemID) })
+	local function AddMySet(key, name, from)
+		local mine, chosenFor = ns.GetMySet(from)
+		if #mine > 0 then
+			local entries = {}
+			for _, itemID in ipairs(mine) do
+				table.insert(entries, { key = key .. itemID, itemID = itemID, spec = chosenFor[itemID] == "pvp" and from.versus or from, owned = ns.IsOwned(itemID) })
+			end
+			AddEntries(key, name, entries)
 		end
-		AddEntries("my", "My Set", entries)
+	end
+	AddMySet("my", "My Set", spec)
+	-- The picks for the other specs stay in sight.
+	for _, other in ipairs(ns.ClassSpecs) do
+		if other ~= spec then
+			AddMySet("my" .. other.name, ("My Set (%s)"):format(other.name), other)
+		end
 	end
 	AddSet("raid", ns.RankNames[2], OwnSide(spec.raid))
 	AddSet("pvp", ns.RankNames[3], OwnSide(spec.pvp), spec.versus)
